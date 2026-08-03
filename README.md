@@ -1,8 +1,18 @@
-# IBTCM Node Monitor (working name)
+# IBTCM Node Monitor
 
 Portfolio proof of concept for **independent, institution-operated Bitcoin monitoring** using mainframe-style messaging, evidence, and operations patterns.
 
-> **Status:** local design-and-demo repository. The name is provisional. This project is independent and is not affiliated with, endorsed by, or a product of IBM. It does not copy IBM branding.
+> **Status:** public proof of concept under active development. The name remains provisional. This project is independent and is not affiliated with, endorsed by, or a product of IBM. It does not copy IBM branding.
+
+## Why this project exists
+
+IBTCM serves three connected purposes:
+
+1. **Portfolio and skills:** practise Bitcoin, Python, testing, REST, IBM MQ patterns, enterprise integration and later Java/COBOL interoperability in one coherent system.
+2. **Product hypothesis:** test whether institutions with Bitcoin exposure would pay for independent node evidence, familiar operational integration and audit-ready reporting.
+3. **Public experiment:** build something unusual and useful enough to provoke informed discussion, even if customer discovery ultimately disproves the commercial idea.
+
+AI-assisted development is part of the engineering workflow and will be documented honestly. AI output inside the product remains non-authoritative: deterministic code verifies evidence; AI may only explain or propose actions.
 
 ## Honest scope
 
@@ -57,9 +67,9 @@ make serve
 
 Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
 
-## Public demonstration page
+## Browser demonstration
 
-The GitHub Pages dashboard is a static, public portfolio surface backed by an explicitly synthetic regtest snapshot. GitHub Pages does not run the Python verifier, connect to Bitcoin Core, or consume MQ. Live evidence is available only when the same UI is served by the local read-only API.
+The orange-on-jet-black dashboard currently runs locally. GitHub Pages is intentionally disabled until the proof of concept has enough real behaviour to showcase. The browser never validates Bitcoin itself; it reads the local, read-only API backed by deterministic evidence.
 
 REST endpoints:
 
@@ -88,6 +98,10 @@ MQ publication is deliberately an adapter. Install the optional client dependenc
 4. Generate a readable daily integrity report from deterministic facts.
 5. Later, demonstrate Java parity and a small COBOL consumer of fixed records.
 
-## Repository status
+## Development discipline
 
-Git is initialized locally, but no GitHub repository or remote is created. Review the project name and initial scope before publishing under `johndtwaldron`.
+Every project commit should update both this README when user-facing behaviour or scope changes and [DEVLOG.md](DEVLOG.md) with the decision, change and verification performed. Roadmap items belong in [ROADMAP.md](ROADMAP.md); speculative ideas should not silently become MVP commitments.
+
+## Commercial honesty
+
+The engineering proof is not proof of a market. IBTCM becomes a product only if customer discovery shows that banks, custodians or treasury teams value this evidence enough to fund deployment, support and integration. Until then, it is a portfolio-grade technical experiment with explicit seams for mainframe technologies.

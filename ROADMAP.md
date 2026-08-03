@@ -8,8 +8,9 @@
 - [x] Optional IBM MQ adapter boundary
 - [x] AI boundary with disabled-by-default provider
 - [x] Read-only REST API and browser dashboard
-- [x] Static Pages deployment with synthetic demo evidence
-- [ ] User approves repository/product name
+- [x] Local orange-on-black browser dashboard
+- [x] Public repository with Pages deliberately disabled
+- [ ] Validate repository/product name before formal branding
 
 ## M1 — live local lab
 
@@ -18,6 +19,7 @@
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ
 - [ ] Switch the local dashboard from fixture evidence to live regtest evidence
+- [ ] Reconsider Pages only after the live regtest → evidence → MQ story is demonstrable
 - [ ] Add integration tests and screenshots
 
 ## M2 — portfolio depth

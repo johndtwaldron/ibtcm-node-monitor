@@ -1,0 +1,41 @@
+# Roadmap
+
+## M0 — repository review (now)
+
+- [x] Grounded scope and explicit non-claims
+- [x] Deterministic Python core and fixture demo
+- [x] Evidence schema, operator messages, and report
+- [x] Optional IBM MQ adapter boundary
+- [x] AI boundary with disabled-by-default provider
+- [ ] User approves repository/product name
+
+## M1 — live local lab
+
+- [ ] Install or select a container runtime on the Mac
+- [ ] Run Bitcoin Core regtest and bootstrap a wallet safely
+- [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
+- [ ] Verify end-to-end RPC → validator → JSONL → MQ
+- [ ] Add integration tests and screenshots
+
+## M2 — portfolio depth
+
+- [ ] Versioned JSON Schema for evidence and MQ messages
+- [ ] Hash-chained daily evidence manifest and local signature
+- [ ] AI narrative provider using aggregates only, with citations to evidence IDs
+- [ ] Read-only ops suggestions with allowlisted recommendation types
+- [ ] Fixed-width exporter plus GnuCOBOL batch consumer
+
+## M3 — parity and platform validation
+
+- [ ] Java implementation against the same contract tests
+- [ ] Seek legitimate z/OS/LinuxONE sandbox or design partner
+- [ ] Validate Db2, MQ, SMF, RACF, and ICSF assumptions on real systems
+- [ ] Interview prospective users before expanding policy/governance scope
+
+## Backlog candidates, not MVP promises
+
+- Multi-node divergence observation
+- Reorg evidence and alerting
+- Fee/mempool telemetry
+- Carefully qualified transaction-exclusion indicators
+- Signed attestations and SIEM integration

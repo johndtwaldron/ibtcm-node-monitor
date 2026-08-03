@@ -70,7 +70,9 @@ Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the g
 
 For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, creates enough blocks for mature regtest coinbase outputs, verifies the observed chain, generates evidence and simulated enterprise artifacts, then serves the dashboard. Press `Ctrl-C` to stop the web server and private regtest node.
 
-The live lab requires the existing `bitcoind` executable but installs no packages. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
+The live lab requires the existing `bitcoind` and `cobc` executables but installs no packages when it runs. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
+
+The COBOL control uses GnuCOBOL 3.2 (`cobc`) on macOS. GnuCOBOL is an open-source COBOL compiler; it is not IBM Enterprise COBOL and local compilation is not presented as z/OS validation. See [the COBOL component specification](docs/cobol-component-spec.md).
 
 ## Browser demonstration
 
@@ -112,7 +114,7 @@ Every project commit should update both this README when user-facing behaviour o
 
 ## Simulated mainframe boundary
 
-The lab generates an MQ-compatible event contract, a JES/SDSF-style spool file and a design-only JCL deck. They demonstrate interfaces and operational language; they are not represented as output from IBM MQ or z/OS. Real MQ and real z/OS validation remain later milestones.
+The lab generates an MQ-compatible event contract, a JES/SDSF-style spool file and a design-only JCL deck. They demonstrate interfaces and operational language; they are not represented as output from IBM MQ or z/OS. The GnuCOBOL program is real and returns a genuine batch control code over the Bitcoin evidence, but has not been ported to IBM Enterprise COBOL. Real MQ and real z/OS validation remain later milestones.
 
 ## Commercial honesty
 

@@ -18,6 +18,8 @@
 - [x] Run a dedicated Bitcoin Core regtest and bootstrap a wallet safely
 - [x] Generate evidence, simulated MQ events, SDSF-style spool and integrity report
 - [x] Visualize subsystem handoffs and inspect artifacts in the browser
+- [x] Compile and run a GnuCOBOL fixed-record control over Bitcoin evidence
+- [x] Expose the COBOL input, report and return code in the browser lab
 - [ ] Install or select a container runtime only if storage headroom improves
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ
@@ -31,7 +33,7 @@
 - [ ] Hash-chained daily evidence manifest and local signature
 - [ ] AI narrative provider using aggregates only, with citations to evidence IDs
 - [ ] Read-only ops suggestions with allowlisted recommendation types
-- [ ] Fixed-width exporter plus GnuCOBOL batch consumer
+- [x] Fixed-width exporter plus GnuCOBOL batch consumer
 
 ## M3 — parity and platform validation
 

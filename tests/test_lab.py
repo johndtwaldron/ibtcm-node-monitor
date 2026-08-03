@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ibtcm.lab import LabPaths, event, write_jsonl
+from ibtcm.lab import LabPaths, cobol_record, event, write_jsonl
 
 
 class LabArtifactTests(unittest.TestCase):
@@ -18,6 +18,21 @@ class LabArtifactTests(unittest.TestCase):
         paths = LabPaths(Path("build/lab"))
         self.assertEqual(paths.spool.name, "sdsf-spool.log")
         self.assertEqual(paths.mq_events.name, "mq-events.jsonl")
+
+    def test_cobol_record_is_exactly_160_characters(self):
+        record = {
+            "source": "bitcoin-core-rpc",
+            "height": 101,
+            "block_hash": "ab" * 32,
+            "transaction_count": 3,
+            "merkle_ok": True,
+            "chain_link_ok": True,
+            "valid": True,
+        }
+        value = cobol_record(record)
+        self.assertEqual(len(value), 160)
+        self.assertEqual(value[:13], "0010000000101")
+        self.assertEqual(value[87:90], "YYY")
 
 
 if __name__ == "__main__":

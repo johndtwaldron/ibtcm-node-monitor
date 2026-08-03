@@ -2,6 +2,27 @@
 
 This log records meaningful repository changes, the reasoning behind them, and what was actually verified. It should be updated in every project commit.
 
+## 2026-08-03 — GnuCOBOL evidence control
+
+### Changed
+
+- Installed GnuCOBOL 3.2 through Homebrew; the compiler and required libraries consume about 13 MB.
+- Specified a 160-character fixed-width Bitcoin evidence record.
+- Added `IBTCMCTL`, a real COBOL batch control that validates record structure and evidence status, writes a reconciliation report and returns `RC=8` on failure.
+- Added VS Code build/lab tasks and exposed COBOL artifacts and status in the browser.
+
+### Decision
+
+COBOL is used for what it is good at: sequential records, control totals, condition codes and batch reporting. Python and Bitcoin Core remain responsible for RPC and cryptographic validation. GnuCOBOL success does not imply IBM Enterprise COBOL or z/OS compatibility.
+
+### Verified
+
+- Compiled with `cobc -x -free -Wall` without warnings.
+- Accepted all 102 valid live-regtest evidence records with `RC=0`.
+- Rejected a copied record whose overall status was deliberately changed to `N`, returning `RC=8` and identifying the rejected height/hash.
+- Added automated positive and negative GnuCOBOL integration tests.
+- Displayed `COBOL control — PASSED` and opened the reconciliation report in the local browser with no browser errors.
+
 ## 2026-08-03 — Live regtest subsystem theatre
 
 ### Changed

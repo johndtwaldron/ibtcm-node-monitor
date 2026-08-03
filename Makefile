@@ -1,4 +1,4 @@
-.PHONY: test demo serve lab clean
+.PHONY: test demo serve cobol lab clean
 
 test:
 	PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -10,6 +10,10 @@ demo:
 
 serve: demo
 	PYTHONPATH=src python3 -m ibtcm.api
+
+cobol:
+	mkdir -p build/cobol
+	cobc -x -free -Wall -o build/cobol/ibtcmctl mainframe/IBTCMCTL.cob
 
 lab:
 	PYTHONPATH=src python3 -m ibtcm.lab

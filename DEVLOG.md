@@ -2,6 +2,28 @@
 
 This log records meaningful repository changes, the reasoning behind them, and what was actually verified. It should be updated in every project commit.
 
+## 2026-08-03 — Live regtest subsystem theatre
+
+### Changed
+
+- Added `make lab` as the one-command local demonstration.
+- Used the already-installed Bitcoin Core 30.0 binary and a private project-owned regtest data directory.
+- Added an interactive subsystem map, event stream and generated-artifact workbench.
+- Added live evidence, simulated MQ-contract events, simulated JES/SDSF spool, an integrity report and a design-only JCL deck.
+
+### Decision
+
+The Mac currently has about 12 GiB free. The repository is under 1 MB and existing regtest data is about 16 MB, so the lab uses dependency-free Python and native Bitcoin Core rather than installing a container VM and multi-gigabyte IBM MQ image. Every non-live enterprise component is labelled simulated.
+
+### Verified
+
+- Started and stopped the dedicated regtest node cleanly on port `18444`.
+- Observed and deterministically validated 102 blocks through height 101 with zero review failures.
+- Produced six allowlisted artifacts; the lab consumed about 4.3 MB of actual filesystem space.
+- Served live REST summaries, state, events and artifact content.
+- Rendered the subsystem map, event stream and artifact viewer without browser errors.
+- Selected and inspected the simulated SDSF spool from the browser.
+
 ## 2026-08-03 — Public experiment, local dashboard
 
 ### Changed

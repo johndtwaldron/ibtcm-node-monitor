@@ -14,11 +14,14 @@
 
 ## M1 — live local lab
 
-- [ ] Install or select a container runtime on the Mac
-- [ ] Run Bitcoin Core regtest and bootstrap a wallet safely
+- [x] Audit storage and avoid container dependencies with only 12 GiB free
+- [x] Run a dedicated Bitcoin Core regtest and bootstrap a wallet safely
+- [x] Generate evidence, simulated MQ events, SDSF-style spool and integrity report
+- [x] Visualize subsystem handoffs and inspect artifacts in the browser
+- [ ] Install or select a container runtime only if storage headroom improves
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ
-- [ ] Switch the local dashboard from fixture evidence to live regtest evidence
+- [x] Switch the local dashboard from fixture evidence to live regtest evidence
 - [ ] Reconsider Pages only after the live regtest → evidence → MQ story is demonstrable
 - [ ] Add integration tests and screenshots
 

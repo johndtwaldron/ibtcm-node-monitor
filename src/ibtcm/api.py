@@ -33,7 +33,16 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
-def handler_factory(site_dir: Path, evidence_path: Path):
+def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = None):
+    artifacts = {
+        "evidence": ("evidence.jsonl", "application/x-ndjson"),
+        "events": ("events.jsonl", "application/x-ndjson"),
+        "mq-events": ("mq-events.jsonl", "application/x-ndjson"),
+        "sdsf-spool": ("sdsf-spool.log", "text/plain"),
+        "integrity-report": ("integrity-report.md", "text/markdown"),
+        "lab-state": ("lab-state.json", "application/json"),
+    }
+
     class ApiHandler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(site_dir), **kwargs)
@@ -42,6 +51,23 @@ def handler_factory(site_dir: Path, evidence_path: Path):
             body = json.dumps(payload, indent=2).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def send_artifact(self, key: str) -> None:
+            if lab_dir is None or key not in artifacts:
+                self.send_json({"error": "artifact not found"}, HTTPStatus.NOT_FOUND)
+                return
+            filename, content_type = artifacts[key]
+            path = lab_dir / filename
+            if not path.exists():
+                self.send_json({"error": "artifact not generated"}, HTTPStatus.NOT_FOUND)
+                return
+            body = path.read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", f"{content_type}; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
@@ -58,6 +84,27 @@ def handler_factory(site_dir: Path, evidence_path: Path):
                 return
             if path == "/api/v1/evidence":
                 self.send_json({"items": records, "count": len(records)})
+                return
+            if path == "/api/v1/lab":
+                state_path = lab_dir / "lab-state.json" if lab_dir else None
+                state = json.loads(state_path.read_text()) if state_path and state_path.exists() else {"mode": "FIXTURE"}
+                self.send_json(state)
+                return
+            if path == "/api/v1/events":
+                events_path = lab_dir / "events.jsonl" if lab_dir else None
+                events = load_records(events_path) if events_path else []
+                self.send_json({"items": events, "count": len(events)})
+                return
+            if path == "/api/v1/artifacts":
+                available = [
+                    {"id": key, "filename": filename, "url": f"/api/v1/artifacts/{key}"}
+                    for key, (filename, _) in artifacts.items()
+                    if lab_dir and (lab_dir / filename).exists()
+                ]
+                self.send_json({"items": available, "count": len(available)})
+                return
+            if path.startswith("/api/v1/artifacts/"):
+                self.send_artifact(path.rsplit("/", 1)[-1])
                 return
             super().do_GET()
 

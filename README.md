@@ -63,9 +63,14 @@ Requires Python 3.11+ and has no runtime dependencies for the core demo.
 make test
 make demo
 make serve
+make lab
 ```
 
 Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
+
+For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, creates enough blocks for mature regtest coinbase outputs, verifies the observed chain, generates evidence and simulated enterprise artifacts, then serves the dashboard. Press `Ctrl-C` to stop the web server and private regtest node.
+
+The live lab requires the existing `bitcoind` executable but installs no packages. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
 
 ## Browser demonstration
 
@@ -76,6 +81,9 @@ REST endpoints:
 - `GET /api/v1/health`
 - `GET /api/v1/summary`
 - `GET /api/v1/evidence`
+- `GET /api/v1/lab`
+- `GET /api/v1/events`
+- `GET /api/v1/artifacts`
 
 ## Live regtest and IBM MQ
 
@@ -101,6 +109,10 @@ MQ publication is deliberately an adapter. Install the optional client dependenc
 ## Development discipline
 
 Every project commit should update both this README when user-facing behaviour or scope changes and [DEVLOG.md](DEVLOG.md) with the decision, change and verification performed. Roadmap items belong in [ROADMAP.md](ROADMAP.md); speculative ideas should not silently become MVP commitments.
+
+## Simulated mainframe boundary
+
+The lab generates an MQ-compatible event contract, a JES/SDSF-style spool file and a design-only JCL deck. They demonstrate interfaces and operational language; they are not represented as output from IBM MQ or z/OS. Real MQ and real z/OS validation remain later milestones.
 
 ## Commercial honesty
 

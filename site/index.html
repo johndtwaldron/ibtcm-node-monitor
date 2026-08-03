@@ -47,6 +47,34 @@
         </div>
       </section>
 
+      <section class="systems" id="systems" aria-labelledby="systems-title">
+        <div class="section-heading">
+          <div><div class="eyebrow">LIVE SUBSYSTEM THEATRE</div><h2 id="systems-title">Watch the handoffs</h2></div>
+          <div class="run-mode" id="run-mode">DISCOVERING MODE</div>
+        </div>
+        <div class="system-map" id="system-map">
+          <article class="system-card" data-stage="BITCOIN_CORE"><span>01 · SOURCE</span><h3>Bitcoin Core</h3><p>Private regtest RPC and blocks.</p><b>WAITING</b></article>
+          <div class="connector"><i></i><em>JSON-RPC</em></div>
+          <article class="system-card" data-stage="VALIDATOR"><span>02 · CONTROL</span><h3>Verifier</h3><p>Merkle and chain-link checks.</p><b>WAITING</b></article>
+          <div class="connector"><i></i><em>SCHEMA v1</em></div>
+          <article class="system-card" data-stage="EVIDENCE"><span>03 · RECORD</span><h3>Evidence</h3><p>Machine-readable audit facts.</p><b>WAITING</b></article>
+          <div class="branch-stack">
+            <article class="system-card compact" data-stage="MQ_ADAPTER"><span>04A</span><h3>MQ contract</h3><b>WAITING</b></article>
+            <article class="system-card compact" data-stage="JES_SDSF"><span>04B</span><h3>JES / SDSF</h3><b>WAITING</b></article>
+            <article class="system-card compact" data-stage="REPORT"><span>04C</span><h3>Report</h3><b>WAITING</b></article>
+          </div>
+        </div>
+        <div class="event-stream"><div class="console-head"><span>EVENT STREAM</span><span>NEWEST FIRST</span></div><div id="events"></div></div>
+      </section>
+
+      <section class="artifacts" id="artifacts" aria-labelledby="artifacts-title">
+        <div class="section-heading"><div><div class="eyebrow">PROOF, NOT JUST PIXELS</div><h2 id="artifacts-title">Inspect generated artifacts</h2></div></div>
+        <div class="artifact-workbench">
+          <nav id="artifact-list" aria-label="Generated artifacts"><button disabled>Waiting for local lab</button></nav>
+          <div class="artifact-view"><div class="console-head"><span id="artifact-name">SELECT AN ARTIFACT</span><span>READ ONLY</span></div><pre id="artifact-content">Run `make lab` to generate live regtest evidence.</pre></div>
+        </div>
+      </section>
+
       <section class="flow" id="boundary" aria-labelledby="flow-title">
         <div class="eyebrow">THE PRODUCT BOUNDARY</div>
         <h2 id="flow-title">One narrow, credible vertical slice</h2>
@@ -55,7 +83,7 @@
           <div class="arrow">→</div>
           <article><div class="number">02</div><h3>Verify</h3><p>Python deterministically checks Merkle roots and previous-block linkage.</p></article>
           <div class="arrow">→</div>
-          <article><div class="number">03</div><h3>Distribute</h3><p>Structured evidence can cross real IBM MQ into existing bank operations.</p></article>
+          <article><div class="number">03</div><h3>Distribute</h3><p>Structured evidence maps to an MQ contract now; a real queue manager comes later.</p></article>
           <div class="arrow">→</div>
           <article><div class="number">04</div><h3>Explain</h3><p>REST and reports expose facts. AI may narrate them, never validate them.</p></article>
         </div>

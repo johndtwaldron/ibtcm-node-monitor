@@ -17,6 +17,14 @@ class ApiSummaryTests(unittest.TestCase):
         self.assertEqual(summary["tip"], 101)
         self.assertEqual(summary["transactions"], 3)
 
+    def test_review_record_changes_status(self):
+        block = fixture_block()
+        block["merkleroot"] = "ff" * 32
+        record = verify_block(block, block["previousblockhash"]).to_dict()
+        summary = summarize([record])
+        self.assertEqual(summary["status"], "REVIEW")
+        self.assertEqual(summary["requiring_review"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

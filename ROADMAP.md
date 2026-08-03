@@ -7,6 +7,8 @@
 - [x] Evidence schema, operator messages, and report
 - [x] Optional IBM MQ adapter boundary
 - [x] AI boundary with disabled-by-default provider
+- [x] Read-only REST API and browser dashboard
+- [x] Static Pages deployment with synthetic demo evidence
 - [ ] User approves repository/product name
 
 ## M1 — live local lab
@@ -15,6 +17,7 @@
 - [ ] Run Bitcoin Core regtest and bootstrap a wallet safely
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ
+- [ ] Switch the local dashboard from fixture evidence to live regtest evidence
 - [ ] Add integration tests and screenshots
 
 ## M2 — portfolio depth

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="IBTCM mainframe-friendly Bitcoin monitoring proof of concept">
+    <title>IBTCM Node Monitor</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="IBTCM home">
+        <span class="brand-mark">₿</span>
+        <span>IBTCM</span>
+      </a>
+      <div class="mode" id="mode"><span class="pulse"></span> Loading evidence</div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="eyebrow">INSTITUTIONAL BITCOIN MONITORING · PROOF OF CONCEPT</div>
+        <h1>Verify Bitcoin.<br><span>Keep the evidence.</span></h1>
+        <p class="lead">A mainframe-friendly control layer that turns observations from an institution’s own Bitcoin Core node into deterministic checks, enterprise messages and audit-ready evidence.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#monitor">View monitor</a>
+          <a class="button secondary" href="#boundary">See the boundary</a>
+        </div>
+      </section>
+
+      <section class="monitor" id="monitor" aria-labelledby="monitor-title">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">READ-ONLY OBSERVABILITY</div>
+            <h2 id="monitor-title">Node evidence console</h2>
+          </div>
+          <div class="status healthy" id="status">CONNECTING</div>
+        </div>
+        <div class="metric-grid">
+          <article class="metric"><span>Verified tip</span><strong id="tip">—</strong><small>block height</small></article>
+          <article class="metric"><span>Evidence records</span><strong id="records">—</strong><small>schema v1</small></article>
+          <article class="metric"><span>Transactions</span><strong id="transactions">—</strong><small>observed</small></article>
+          <article class="metric"><span>Review queue</span><strong id="review">—</strong><small>deterministic failures</small></article>
+        </div>
+        <div class="console" role="log" aria-live="polite">
+          <div class="console-head"><span>IBTCM.SUBSYSTEM.CONSOLE</span><span id="timestamp">UTC</span></div>
+          <pre id="console-line">IBTCM0001I WAITING FOR EVIDENCE SOURCE</pre>
+        </div>
+      </section>
+
+      <section class="flow" id="boundary" aria-labelledby="flow-title">
+        <div class="eyebrow">THE PRODUCT BOUNDARY</div>
+        <h2 id="flow-title">One narrow, credible vertical slice</h2>
+        <div class="flow-grid">
+          <article><div class="number">01</div><h3>Observe</h3><p>Standard Bitcoin Core on regtest today; an institution-owned node later.</p></article>
+          <div class="arrow">→</div>
+          <article><div class="number">02</div><h3>Verify</h3><p>Python deterministically checks Merkle roots and previous-block linkage.</p></article>
+          <div class="arrow">→</div>
+          <article><div class="number">03</div><h3>Distribute</h3><p>Structured evidence can cross real IBM MQ into existing bank operations.</p></article>
+          <div class="arrow">→</div>
+          <article><div class="number">04</div><h3>Explain</h3><p>REST and reports expose facts. AI may narrate them, never validate them.</p></article>
+        </div>
+      </section>
+
+      <section class="truth">
+        <div><div class="eyebrow">HONEST CLAIM</div><h2>Not a miner.<br>Not a consensus replacement.</h2></div>
+        <p>The commercial hypothesis is independent evidence and integration—not spare mainframe cycles chasing block rewards. This system observes a normal Bitcoin Core node and makes its evidence useful to treasury, operations and audit teams.</p>
+      </section>
+    </main>
+
+    <footer><span>IBTCM · working name</span><span>Independent project · Not affiliated with IBM</span></footer>
+    <script src="app.js"></script>
+  </body>
+</html>

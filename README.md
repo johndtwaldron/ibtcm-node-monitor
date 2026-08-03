@@ -39,6 +39,7 @@ Python collector -> deterministic verifier -> JSONL evidence
                                            `-> IBM MQ queue (optional)
 
 JSONL evidence -> deterministic report -> AI narrative adapter (optional, non-authoritative)
+               |-> read-only REST API + browser dashboard
                `-> fixed-width COBOL record export (roadmap)
 ```
 
@@ -51,9 +52,20 @@ Requires Python 3.11+ and has no runtime dependencies for the core demo.
 ```bash
 make test
 make demo
+make serve
 ```
 
-The demo uses a deterministic fixture. It proves the validation/evidence/reporting path on any laptop. It does not claim a live node was queried.
+Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
+
+## Public demonstration page
+
+The GitHub Pages dashboard is a static, public portfolio surface backed by an explicitly synthetic regtest snapshot. GitHub Pages does not run the Python verifier, connect to Bitcoin Core, or consume MQ. Live evidence is available only when the same UI is served by the local read-only API.
+
+REST endpoints:
+
+- `GET /api/v1/health`
+- `GET /api/v1/summary`
+- `GET /api/v1/evidence`
 
 ## Live regtest and IBM MQ
 

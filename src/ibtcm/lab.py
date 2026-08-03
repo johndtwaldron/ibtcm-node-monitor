@@ -56,6 +56,14 @@ class LabPaths:
     def state(self) -> Path:
         return self.root / "lab-state.json"
 
+    @property
+    def cobol_evidence(self) -> Path:
+        return self.root / "cobol-evidence.dat"
+
+    @property
+    def cobol_report(self) -> Path:
+        return self.root / "cobol-control-report.txt"
+
 
 def write_jsonl(path: Path, records: list[dict]) -> None:
     path.write_text("".join(json.dumps(record, sort_keys=True) + "\n" for record in records), encoding="utf-8")
@@ -63,6 +71,53 @@ def write_jsonl(path: Path, records: list[dict]) -> None:
 
 def event(stage: str, status: str, message: str, **details) -> dict:
     return {"ts": utc_now(), "stage": stage, "status": status, "message": message, "details": details}
+
+
+def cobol_record(record: dict) -> str:
+    source = str(record["source"])[:20].ljust(20)
+    block_hash = str(record["block_hash"]).lower()[:64].ljust(64, "0")
+    value = "".join(
+        [
+            "001",
+            f"{int(record['height']):010d}",
+            block_hash,
+            f"{int(record['transaction_count']):010d}",
+            "Y" if record["merkle_ok"] else "N",
+            "Y" if record["chain_link_ok"] else "N",
+            "Y" if record["valid"] else "N",
+            source,
+            " " * 50,
+        ]
+    )
+    if len(value) != 160:
+        raise ValueError(f"COBOL evidence record must be 160 characters, got {len(value)}")
+    return value
+
+
+def run_cobol_control(paths: LabPaths, evidence_records: list[dict]) -> dict:
+    paths.cobol_evidence.write_text("".join(cobol_record(record) + "\n" for record in evidence_records), encoding="ascii")
+    cobc = shutil.which("cobc")
+    if not cobc:
+        return {"status": "NOT_INSTALLED", "return_code": None, "message": "GnuCOBOL compiler not found"}
+    repository = Path(__file__).resolve().parents[2]
+    source = repository / "mainframe" / "IBTCMCTL.cob"
+    binary_dir = repository / "build" / "cobol"
+    binary_dir.mkdir(parents=True, exist_ok=True)
+    binary = binary_dir / "ibtcmctl"
+    compile_result = subprocess.run(
+        [cobc, "-x", "-free", "-Wall", "-o", str(binary), str(source)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    if compile_result.returncode != 0:
+        return {"status": "COMPILE_FAILED", "return_code": compile_result.returncode, "message": compile_result.stderr.strip()}
+    run_result = subprocess.run([str(binary)], cwd=paths.root, capture_output=True, text=True, timeout=30)
+    return {
+        "status": "PASSED" if run_result.returncode == 0 else "FAILED",
+        "return_code": run_result.returncode,
+        "message": run_result.stdout.strip() or run_result.stderr.strip(),
+    }
 
 
 class LocalRegtest:
@@ -170,6 +225,20 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
     paths.spool.write_text("\n".join(operator_lines) + "\n", encoding="utf-8")
     events.append(event("JES_SDSF", "SIMULATED", "Operator spool report generated", file=paths.spool.name))
 
+    cobol_result = run_cobol_control(paths, evidence_records)
+    events.append(
+        event(
+            "COBOL_CONTROL",
+            cobol_result["status"],
+            "GnuCOBOL fixed-width evidence control completed",
+            return_code=cobol_result["return_code"],
+            output=cobol_result["message"],
+        )
+    )
+    if cobol_result["status"] != "PASSED":
+        write_jsonl(paths.events, events)
+        raise RuntimeError(f"COBOL evidence control did not pass: {cobol_result['message']}")
+
     paths.report.write_text(build_report(evidence_records), encoding="utf-8")
     events.append(event("REPORT", "COMPLETE", "Deterministic integrity report generated", file=paths.report.name))
     write_jsonl(paths.events, events)
@@ -179,7 +248,12 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
         "mode": "LIVE_REGTEST",
         "bitcoin_core": {"network": "regtest", "rpc": RPC_URL, "tip": tip},
         "validation": {"checked": len(evidence_records), "valid": valid_count, "requiring_review": len(evidence_records) - valid_count},
-        "integrations": {"mq": "SIMULATED_CONTRACT", "jes_sdsf": "SIMULATED_OUTPUT", "ai": "DISABLED"},
+        "integrations": {
+            "mq": "SIMULATED_CONTRACT",
+            "jes_sdsf": "SIMULATED_OUTPUT",
+            "cobol": f"GNUCOBOL_{cobol_result['status']}",
+            "ai": "DISABLED",
+        },
         "storage_bytes": sum(path.stat().st_size for path in paths.root.rglob("*") if path.is_file()),
     }
     paths.state.write_text(json.dumps(state, indent=2), encoding="utf-8")

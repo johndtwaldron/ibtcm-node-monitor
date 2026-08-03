@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "IBTCM: compile COBOL control",
+      "type": "shell",
+      "command": "mkdir -p build/cobol && cobc -x -free -Wall -o build/cobol/ibtcmctl mainframe/IBTCMCTL.cob",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "IBTCM: run full lab",
+      "type": "shell",
+      "command": "make lab",
+      "group": "test",
+      "problemMatcher": []
+    }
+  ]
+}

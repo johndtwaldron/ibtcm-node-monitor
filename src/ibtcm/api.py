@@ -41,6 +41,8 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
         "sdsf-spool": ("sdsf-spool.log", "text/plain"),
         "integrity-report": ("integrity-report.md", "text/markdown"),
         "lab-state": ("lab-state.json", "application/json"),
+        "cobol-evidence": ("cobol-evidence.dat", "text/plain"),
+        "cobol-control-report": ("cobol-control-report.txt", "text/plain"),
     }
 
     class ApiHandler(SimpleHTTPRequestHandler):

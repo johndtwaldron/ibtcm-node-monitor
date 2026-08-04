@@ -2,6 +2,31 @@
 
 This log records meaningful repository changes, the reasoning behind them, and what was actually verified. It should be updated in every project commit.
 
+## 2026-08-04 — Operator-triggered live job and Pages showcase
+
+### Changed
+
+- Changed `make lab` to prepare Bitcoin Core and wallets, then wait for an operator instead of automatically executing the transaction.
+- Added a bounded `POST /api/v1/jobs` control and a read-only job-progress resource.
+- Added staged orange glow, live event progression and transaction movement through the browser diagrams.
+- Added a green-screen z/OS-inspired operator view with explicit simulation labels.
+- Added a scripted static mode and GitHub Pages deployment workflow.
+- Added visible credit for John Waldron's concept/direction and ChatGPT/Codex-assisted development.
+
+### Decision
+
+The browser can start exactly one predefined lab workflow and cannot send commands, RPC methods, paths, amounts or JCL to the host. GitHub Pages cannot execute the backend, so its animation is explicitly scripted. The green-screen view demonstrates an operator experience, not actual ISPF, SDSF or z/OS execution.
+
+### Verified
+
+- Confirmed the local dashboard starts in `READY` with zero evidence and no transaction lifecycle.
+- Submitted from the browser and observed `CREATED` while the backend remained `RUNNING`, followed by all five transaction and six subsystem completion states.
+- Completed a real 1,000,000-sat regtest transfer with two confirmations, COBOL controls passed and 12 generated artifacts.
+- Confirmed concurrent submission rejection through an automated controller test.
+- Ran the static showcase independently with `SCRIPTED SHOWCASE · NO LOCAL BACKEND` visible throughout.
+- Exercised modern and green-screen views with no browser warnings or errors.
+- Passed all 19 automated tests and JavaScript syntax validation.
+
 ## 2026-08-04 — Treasury transaction lifecycle
 
 ### Changed

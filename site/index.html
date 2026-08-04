@@ -13,7 +13,7 @@
         <span class="brand-mark">₿</span>
         <span>IBTCM</span>
       </a>
-      <div class="mode" id="mode"><span class="pulse"></span> Loading evidence</div>
+      <div class="topbar-actions"><button class="view-toggle" id="view-toggle" type="button">OPEN z/OS-STYLE VIEW</button><div class="mode" id="mode"><span class="pulse"></span> Loading evidence</div></div>
     </header>
 
     <main id="top">
@@ -22,15 +22,26 @@
         <h1>Verify Bitcoin.<br><span>Keep the evidence.</span></h1>
         <p class="lead">A mainframe-friendly control layer that turns observations from an institution’s own Bitcoin Core node into deterministic checks, enterprise messages and audit-ready evidence.</p>
         <div class="hero-actions">
-          <a class="button primary" href="#monitor">View monitor</a>
+          <button class="button primary" id="run-job" type="button">CHECKING LOCAL LAB</button>
+          <a class="button secondary" href="#systems">View monitor</a>
           <a class="button secondary" href="#boundary">See the boundary</a>
+        </div>
+        <p class="run-note">Local mode executes Bitcoin Core regtest and GnuCOBOL. GitHub Pages runs a clearly labelled scripted showcase.</p>
+      </section>
+
+      <section class="operator-panel" id="operator" aria-labelledby="operator-title">
+        <div class="operator-bar"><span>IBTCM PRIMARY OPTION MENU</span><span>SIMULATED z/OS OPERATOR VIEW</span></div>
+        <div class="operator-body">
+          <div class="operator-copy"><p>ISPF COMMAND ===&gt; <strong>SUBMIT 'IBTCM.JCL(IBTCM01)'</strong></p><h2 id="operator-title">Bitcoin Node Control Subsystem</h2><p>Select the bounded demonstration job. This panel imitates familiar ISPF/SDSF interaction; it is not connected to z/OS.</p><button id="panel-submit" type="button">SUBMIT IBTCM01</button><span id="job-state">JOB READY</span></div>
+          <pre id="operator-output" aria-live="polite">READY
+===&gt; SUBMIT 'IBTCM.JCL(IBTCM01)'</pre>
         </div>
       </section>
 
       <section class="monitor" id="monitor" aria-labelledby="monitor-title">
         <div class="section-heading">
           <div>
-            <div class="eyebrow">READ-ONLY OBSERVABILITY</div>
+            <div class="eyebrow">OPERATOR-CONTROLLED OBSERVABILITY</div>
             <h2 id="monitor-title">Node evidence console</h2>
           </div>
           <div class="status healthy" id="status">CONNECTING</div>
@@ -73,7 +84,7 @@
           <div><div class="eyebrow">TREASURY TRANSACTION CONTROL</div><h2 id="transaction-title">Follow one transaction</h2></div>
           <div class="status healthy" id="tx-status">WAITING</div>
         </div>
-        <div class="tx-summary"><span>TXID</span><code id="txid">Run make lab</code><span>AMOUNT</span><strong id="tx-amount">—</strong><span>CONFIRMATIONS</span><strong id="tx-confirmations">—</strong></div>
+        <div class="tx-summary"><span>TXID</span><code id="txid">Press Run IBTCM01</code><span>AMOUNT</span><strong id="tx-amount">—</strong><span>CONFIRMATIONS</span><strong id="tx-confirmations">—</strong></div>
         <div class="tx-rail" id="tx-rail">
           <article data-tx-state="CREATED"><i>01</i><h3>Created</h3><p>Funded and signed</p><b>WAITING</b></article>
           <article data-tx-state="BROADCAST"><i>02</i><h3>Broadcast</h3><p>Accepted by node</p><b>WAITING</b></article>
@@ -111,7 +122,7 @@
       </section>
     </main>
 
-    <footer><span>IBTCM · working name</span><span>Independent project · Not affiliated with IBM</span></footer>
+    <footer><span>Concept and direction by John Waldron · Developed with ChatGPT/Codex assistance</span><span>Independent project · Not affiliated with IBM</span></footer>
     <script src="app.js"></script>
   </body>
 </html>

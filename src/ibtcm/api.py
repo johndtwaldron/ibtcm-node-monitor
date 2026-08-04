@@ -33,7 +33,7 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
-def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = None):
+def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = None, job_controller=None):
     artifacts = {
         "evidence": ("evidence.jsonl", "application/x-ndjson"),
         "events": ("events.jsonl", "application/x-ndjson"),
@@ -106,6 +106,12 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
                 transaction = json.loads(transaction_path.read_text()) if transaction_path and transaction_path.exists() else {"lifecycle": []}
                 self.send_json(transaction)
                 return
+            if path == "/api/v1/job":
+                if job_controller is None:
+                    self.send_json({"status": "UNAVAILABLE", "events": []}, HTTPStatus.NOT_FOUND)
+                else:
+                    self.send_json(job_controller.snapshot())
+                return
             if path == "/api/v1/artifacts":
                 available = [
                     {"id": key, "filename": filename, "url": f"/api/v1/artifacts/{key}"}
@@ -118,6 +124,14 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
                 self.send_artifact(path.rsplit("/", 1)[-1])
                 return
             super().do_GET()
+
+        def do_POST(self) -> None:
+            path = urlparse(self.path).path
+            if path != "/api/v1/jobs" or job_controller is None:
+                self.send_json({"error": "job control unavailable"}, HTTPStatus.NOT_FOUND)
+                return
+            started, snapshot = job_controller.start()
+            self.send_json(snapshot, HTTPStatus.ACCEPTED if started else HTTPStatus.CONFLICT)
 
     return ApiHandler
 

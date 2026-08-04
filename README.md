@@ -2,7 +2,7 @@
 
 Portfolio proof of concept for **independent, institution-operated Bitcoin monitoring** using mainframe-style messaging, evidence, and operations patterns.
 
-> **Status:** public proof of concept under active development. The name remains provisional. This project is independent and is not affiliated with, endorsed by, or a product of IBM. It does not copy IBM branding.
+> **Status:** public proof of concept under active development. The name remains provisional. This project is independent and is not affiliated with, endorsed by, or a product of IBM. It does not copy IBM branding. Concept and direction are by John Waldron; implementation has been developed with ChatGPT/Codex assistance and reviewed through tests and live runs.
 
 ## Why this project exists
 
@@ -68,7 +68,7 @@ make lab
 
 Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
 
-For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, creates enough blocks for mature regtest coinbase outputs, verifies the observed chain, generates evidence and simulated enterprise artifacts, then serves the dashboard. Press `Ctrl-C` to stop the web server and private regtest node.
+For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, prepares the two lab wallets and serves the dashboard in a **ready** state. It does not run the transaction job automatically. Open the dashboard and press **Run IBTCM01 locally** to create the transaction and watch the bounded job progress. Press `Ctrl-C` to stop the web server and private regtest node.
 
 Each run also constructs and signs a real raw regtest transaction from `ibtcm-treasury` to `ibtcm-beneficiary`, observes `CREATED → BROADCAST → MEMPOOL → MINED → CONFIRMED`, writes every transition to the simulated MQ contract, runs a strict GnuCOBOL sequence control and generates a treasury report. See [the transaction lifecycle specification](docs/transaction-lifecycle-spec.md).
 
@@ -78,7 +78,14 @@ The COBOL control uses GnuCOBOL 3.2 (`cobc`) on macOS. GnuCOBOL is an open-sourc
 
 ## Browser demonstration
 
-The orange-on-jet-black dashboard currently runs locally. GitHub Pages is intentionally disabled until the proof of concept has enough real behaviour to showcase. The browser never validates Bitcoin itself; it reads the local, read-only API backed by deterministic evidence.
+The orange-on-jet-black dashboard has two explicitly different execution modes:
+
+- **Local live mode:** the Run button calls a bounded local endpoint, which launches the predefined regtest/Cobol job and exposes its progress. The browser cannot submit arbitrary commands, RPC methods, file paths or amounts.
+- **GitHub Pages mode:** the Run button animates a scripted, clearly labelled showcase because a static Pages site cannot run Bitcoin Core or GnuCOBOL. It exists to explain the architecture, not fabricate a live backend.
+
+The **z/OS-style view** restyles the interface as a green-screen operator panel and mirrors job messages in an SDSF-like presentation. It is explicitly a simulation and not evidence of z/OS execution.
+
+Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 
 REST endpoints:
 
@@ -89,6 +96,8 @@ REST endpoints:
 - `GET /api/v1/events`
 - `GET /api/v1/artifacts`
 - `GET /api/v1/transaction`
+- `GET /api/v1/job`
+- `POST /api/v1/jobs` (starts only the predefined local demonstration)
 
 ## Live regtest and IBM MQ
 

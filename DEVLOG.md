@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-08-04 — Fly deployment walkthrough preserved
+
+### Changed
+
+- Preserved the complete proposed GitHub Pages → Fly.io runner setup in [`docs/fly-deployment-walkthrough.md`](docs/fly-deployment-walkthrough.md).
+- Recorded the boundary between repository work Codex can complete and account-owner actions John must perform before deployment.
+
+### Decision
+
+Deployment preparation remains separate from deployment itself. The next implementation can harden and package the runner without creating a Fly account, accepting charges, publishing credentials or exposing the backend. John retains control of those account and cost decisions.
+
 ## 2026-08-04 — Secured scenarios and live 3270 facts
 
 ### Changed

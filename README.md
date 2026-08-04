@@ -50,7 +50,7 @@ Python collector -> deterministic verifier -> JSONL evidence
 
 JSONL evidence -> deterministic report -> AI narrative adapter (optional, non-authoritative)
                |-> read-only REST API + browser dashboard
-               `-> fixed-width COBOL record export (roadmap)
+               `-> fixed-width GnuCOBOL controls (block evidence + transaction lifecycle)
 ```
 
 See [docs/architecture.md](docs/architecture.md), [docs/technical-scope.md](docs/technical-scope.md), and [ROADMAP.md](ROADMAP.md).
@@ -70,6 +70,8 @@ Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the g
 
 For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, creates enough blocks for mature regtest coinbase outputs, verifies the observed chain, generates evidence and simulated enterprise artifacts, then serves the dashboard. Press `Ctrl-C` to stop the web server and private regtest node.
 
+Each run also constructs and signs a real raw regtest transaction from `ibtcm-treasury` to `ibtcm-beneficiary`, observes `CREATED → BROADCAST → MEMPOOL → MINED → CONFIRMED`, writes every transition to the simulated MQ contract, runs a strict GnuCOBOL sequence control and generates a treasury report. See [the transaction lifecycle specification](docs/transaction-lifecycle-spec.md).
+
 The live lab requires the existing `bitcoind` and `cobc` executables but installs no packages when it runs. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
 
 The COBOL control uses GnuCOBOL 3.2 (`cobc`) on macOS. GnuCOBOL is an open-source COBOL compiler; it is not IBM Enterprise COBOL and local compilation is not presented as z/OS validation. See [the COBOL component specification](docs/cobol-component-spec.md).
@@ -86,6 +88,7 @@ REST endpoints:
 - `GET /api/v1/lab`
 - `GET /api/v1/events`
 - `GET /api/v1/artifacts`
+- `GET /api/v1/transaction`
 
 ## Live regtest and IBM MQ
 
@@ -106,7 +109,7 @@ MQ publication is deliberately an adapter. Install the optional client dependenc
 2. Collect blocks through RPC and independently recompute their Merkle roots.
 3. Persist immutable-style JSONL evidence and publish the same event to IBM MQ.
 4. Generate a readable daily integrity report from deterministic facts.
-5. Later, demonstrate Java parity and a small COBOL consumer of fixed records.
+5. Reconcile block evidence and transaction lifecycle records with bounded GnuCOBOL batch controls.
 
 ## Development discipline
 

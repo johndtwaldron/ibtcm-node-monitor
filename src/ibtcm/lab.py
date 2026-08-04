@@ -17,7 +17,9 @@ from .validation import verify_block
 RPC_URL = "http://127.0.0.1:18444"
 RPC_USER = "ibtcm"
 RPC_PASSWORD = "local-regtest-only"
-WALLET = "ibtcm-lab"
+TREASURY_WALLET = "ibtcm-treasury"
+BENEFICIARY_WALLET = "ibtcm-beneficiary"
+TRANSFER_SATS = 1_000_000
 
 
 def utc_now() -> str:
@@ -63,6 +65,22 @@ class LabPaths:
     @property
     def cobol_report(self) -> Path:
         return self.root / "cobol-control-report.txt"
+
+    @property
+    def transaction(self) -> Path:
+        return self.root / "transaction-lifecycle.json"
+
+    @property
+    def cobol_transaction(self) -> Path:
+        return self.root / "cobol-tx-lifecycle.dat"
+
+    @property
+    def cobol_transaction_report(self) -> Path:
+        return self.root / "cobol-tx-control-report.txt"
+
+    @property
+    def treasury_report(self) -> Path:
+        return self.root / "treasury-report.md"
 
 
 def write_jsonl(path: Path, records: list[dict]) -> None:
@@ -120,6 +138,53 @@ def run_cobol_control(paths: LabPaths, evidence_records: list[dict]) -> dict:
     }
 
 
+def lifecycle_cobol_record(record: dict) -> str:
+    value = "".join(
+        [
+            "001",
+            f"{int(record['sequence']):02d}",
+            str(record["state"])[:12].ljust(12),
+            str(record["txid"]).lower()[:64].ljust(64, "0"),
+            f"{int(record['amount_sats']):016d}",
+            f"{int(record['fee_sats']):016d}",
+            f"{int(record.get('block_height') or 0):010d}",
+            f"{int(record.get('confirmations') or 0):06d}",
+            "Y" if record["valid"] else "N",
+            str(record["observed_at"])[:14].ljust(14),
+            "bitcoin-core-rpc".ljust(20),
+            " " * 28,
+        ]
+    )
+    if len(value) != 192:
+        raise ValueError(f"COBOL lifecycle record must be 192 characters, got {len(value)}")
+    return value
+
+
+def compile_and_run_cobol(source_name: str, binary_name: str, cwd: Path) -> dict:
+    cobc = shutil.which("cobc")
+    if not cobc:
+        return {"status": "NOT_INSTALLED", "return_code": None, "message": "GnuCOBOL compiler not found"}
+    repository = Path(__file__).resolve().parents[2]
+    source = repository / "mainframe" / source_name
+    binary_dir = repository / "build" / "cobol"
+    binary_dir.mkdir(parents=True, exist_ok=True)
+    binary = binary_dir / binary_name
+    compiled = subprocess.run([cobc, "-x", "-free", "-Wall", "-o", str(binary), str(source)], capture_output=True, text=True, timeout=30)
+    if compiled.returncode != 0:
+        return {"status": "COMPILE_FAILED", "return_code": compiled.returncode, "message": compiled.stderr.strip()}
+    executed = subprocess.run([str(binary)], cwd=cwd, capture_output=True, text=True, timeout=30)
+    return {
+        "status": "PASSED" if executed.returncode == 0 else "FAILED",
+        "return_code": executed.returncode,
+        "message": executed.stdout.strip() or executed.stderr.strip(),
+    }
+
+
+def run_lifecycle_cobol_control(paths: LabPaths, lifecycle: list[dict]) -> dict:
+    paths.cobol_transaction.write_text("".join(lifecycle_cobol_record(record) + "\n" for record in lifecycle), encoding="ascii")
+    return compile_and_run_cobol("IBTCMTXL.cob", "ibtcmtxl", paths.root)
+
+
 class LocalRegtest:
     def __init__(self, paths: LabPaths):
         self.paths = paths
@@ -161,20 +226,73 @@ class LocalRegtest:
                 time.sleep(0.25)
         raise RuntimeError("Bitcoin Core started but its regtest RPC did not become ready")
 
-    def ensure_wallet_and_blocks(self, minimum_height: int = 101) -> int:
+    def ensure_wallet(self, name: str) -> BitcoinRpc:
         loaded = self.rpc.call("listwallets")
-        if WALLET not in loaded:
+        if name not in loaded:
             available = {item["name"] for item in self.rpc.call("listwalletdir")["wallets"]}
-            if WALLET in available:
-                self.rpc.call("loadwallet", [WALLET])
+            if name in available:
+                self.rpc.call("loadwallet", [name])
             else:
-                self.rpc.call("createwallet", [WALLET])
-        wallet_rpc = BitcoinRpc(f"{RPC_URL}/wallet/{WALLET}", RPC_USER, RPC_PASSWORD, timeout=15.0)
-        tip = self.rpc.call("getblockcount")
-        if tip < minimum_height:
-            address = wallet_rpc.call("getnewaddress", ["ibtcm-lab", "bech32"])
-            wallet_rpc.call("generatetoaddress", [minimum_height - tip, address])
-        return self.rpc.call("getblockcount")
+                self.rpc.call("createwallet", [name])
+        return BitcoinRpc(f"{RPC_URL}/wallet/{name}", RPC_USER, RPC_PASSWORD, timeout=15.0)
+
+    def ensure_wallets_and_funds(self) -> tuple[BitcoinRpc, BitcoinRpc]:
+        treasury = self.ensure_wallet(TREASURY_WALLET)
+        beneficiary = self.ensure_wallet(BENEFICIARY_WALLET)
+        if float(treasury.call("getbalance")) < 1.0:
+            address = treasury.call("getnewaddress", ["ibtcm-mining", "bech32"])
+            treasury.call("generatetoaddress", [101, address])
+        return treasury, beneficiary
+
+    def execute_transaction(self, treasury: BitcoinRpc, beneficiary: BitcoinRpc) -> dict:
+        observed: list[dict] = []
+        destination = beneficiary.call("getnewaddress", ["ibtcm-beneficiary", "bech32"])
+        amount_btc = TRANSFER_SATS / 100_000_000
+        raw = self.rpc.call("createrawtransaction", [[], [{destination: amount_btc}]])
+        funded = treasury.call("fundrawtransaction", [raw])
+        signed = treasury.call("signrawtransactionwithwallet", [funded["hex"]])
+        if not signed.get("complete"):
+            raise RuntimeError("treasury wallet did not completely sign the regtest transaction")
+        decoded = self.rpc.call("decoderawtransaction", [signed["hex"]])
+        txid = decoded["txid"]
+        fee_sats = round(float(funded["fee"]) * 100_000_000)
+
+        def record(sequence: int, state: str, *, block_height: int = 0, confirmations: int = 0) -> None:
+            observed.append(
+                {
+                    "sequence": sequence,
+                    "state": state,
+                    "txid": txid,
+                    "amount_sats": TRANSFER_SATS,
+                    "fee_sats": fee_sats,
+                    "block_height": block_height,
+                    "confirmations": confirmations,
+                    "valid": True,
+                    "observed_at": datetime.now(UTC).strftime("%Y%m%d%H%M%S"),
+                }
+            )
+
+        record(1, "CREATED")
+        broadcast_txid = self.rpc.call("sendrawtransaction", [signed["hex"]])
+        if broadcast_txid != txid:
+            raise RuntimeError("broadcast txid differs from the pre-broadcast decoded txid")
+        record(2, "BROADCAST")
+        self.rpc.call("getmempoolentry", [txid])
+        record(3, "MEMPOOL")
+
+        miner_address = treasury.call("getnewaddress", ["ibtcm-confirmation", "bech32"])
+        treasury.call("generatetoaddress", [1, miner_address])
+        mined = self.rpc.call("getrawtransaction", [txid, True])
+        block_header = self.rpc.call("getblockheader", [mined["blockhash"], True])
+        record(4, "MINED", block_height=block_header["height"], confirmations=int(mined.get("confirmations", 1)))
+
+        treasury.call("generatetoaddress", [1, miner_address])
+        confirmed = self.rpc.call("getrawtransaction", [txid, True])
+        confirmations = int(confirmed.get("confirmations", 0))
+        if confirmations < 2:
+            raise RuntimeError(f"expected at least two confirmations, got {confirmations}")
+        record(5, "CONFIRMED", block_height=block_header["height"], confirmations=confirmations)
+        return {"txid": txid, "destination": destination, "lifecycle": observed}
 
     def stop(self) -> None:
         try:
@@ -183,7 +301,7 @@ class LocalRegtest:
             pass
 
 
-def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
+def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> dict:
     paths.root.mkdir(parents=True, exist_ok=True)
     evidence_records: list[dict] = []
     events = [event("BITCOIN_CORE", "RUNNING", "Private regtest node RPC is ready", tip=tip)]
@@ -210,6 +328,14 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
         }
         for record in evidence_records
     ]
+    mq_records.extend(
+        {
+            "event_type": "IBTCM.TX.LIFECYCLE",
+            "transport": "SIMULATED_MQ_CONTRACT",
+            "payload": record,
+        }
+        for record in transaction["lifecycle"]
+    )
     write_jsonl(paths.mq_events, mq_records)
     events.append(event("MQ_ADAPTER", "SIMULATED", "MQ-compatible event contract written; no queue manager used", messages=len(mq_records)))
 
@@ -239,6 +365,63 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
         write_jsonl(paths.events, events)
         raise RuntimeError(f"COBOL evidence control did not pass: {cobol_result['message']}")
 
+    lifecycle_result = run_lifecycle_cobol_control(paths, transaction["lifecycle"])
+    events.extend(
+        event(
+            "TX_LIFECYCLE",
+            record["state"],
+            f"Transaction observed as {record['state'].lower()}",
+            txid=record["txid"],
+            sequence=record["sequence"],
+        )
+        for record in transaction["lifecycle"]
+    )
+    events.append(
+        event(
+            "COBOL_TX_CONTROL",
+            lifecycle_result["status"],
+            "GnuCOBOL lifecycle sequence control completed",
+            return_code=lifecycle_result["return_code"],
+            output=lifecycle_result["message"],
+        )
+    )
+    if lifecycle_result["status"] != "PASSED":
+        write_jsonl(paths.events, events)
+        raise RuntimeError(f"COBOL transaction lifecycle control did not pass: {lifecycle_result['message']}")
+
+    transaction_payload = {
+        **transaction,
+        "cobol_control": lifecycle_result,
+        "final": transaction["lifecycle"][-1],
+    }
+    paths.transaction.write_text(json.dumps(transaction_payload, indent=2), encoding="utf-8")
+    final = transaction["lifecycle"][-1]
+    paths.treasury_report.write_text(
+        "\n".join(
+            [
+                "# IBTCM Treasury Transaction Report",
+                "",
+                "> Deterministic regtest report. No real funds and no AI-generated conclusions.",
+                "",
+                f"- Transaction ID: `{transaction['txid']}`",
+                f"- From wallet: `{TREASURY_WALLET}`",
+                f"- To wallet: `{BENEFICIARY_WALLET}`",
+                f"- Destination: `{transaction['destination']}`",
+                f"- Amount: {TRANSFER_SATS:,} sats (regtest only)",
+                f"- Miner fee: {final['fee_sats']:,} sats",
+                f"- Mined height: {final['block_height']}",
+                f"- Confirmations observed: {final['confirmations']}",
+                f"- Lifecycle: {' → '.join(item['state'] for item in transaction['lifecycle'])}",
+                f"- Block evidence COBOL RC: {cobol_result['return_code']}",
+                f"- Lifecycle COBOL RC: {lifecycle_result['return_code']}",
+                "- MQ delivery: simulated contract only",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    events.append(event("TREASURY_REPORT", "COMPLETE", "End-of-run treasury report generated", file=paths.treasury_report.name))
+
     paths.report.write_text(build_report(evidence_records), encoding="utf-8")
     events.append(event("REPORT", "COMPLETE", "Deterministic integrity report generated", file=paths.report.name))
     write_jsonl(paths.events, events)
@@ -252,9 +435,17 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int) -> dict:
             "mq": "SIMULATED_CONTRACT",
             "jes_sdsf": "SIMULATED_OUTPUT",
             "cobol": f"GNUCOBOL_{cobol_result['status']}",
+            "cobol_tx": f"GNUCOBOL_{lifecycle_result['status']}",
             "ai": "DISABLED",
         },
         "storage_bytes": sum(path.stat().st_size for path in paths.root.rglob("*") if path.is_file()),
+        "transaction": {
+            "txid": transaction["txid"],
+            "amount_sats": TRANSFER_SATS,
+            "state": final["state"],
+            "confirmations": final["confirmations"],
+            "block_height": final["block_height"],
+        },
     }
     paths.state.write_text(json.dumps(state, indent=2), encoding="utf-8")
     return state
@@ -273,8 +464,10 @@ def main() -> None:
     print("IBTCM1000I STARTING PRIVATE BITCOIN CORE REGTEST")
     regtest.start()
     try:
-        tip = regtest.ensure_wallet_and_blocks()
-        state = build_lab(paths, regtest.rpc, tip)
+        treasury, beneficiary = regtest.ensure_wallets_and_funds()
+        transaction = regtest.execute_transaction(treasury, beneficiary)
+        tip = regtest.rpc.call("getblockcount")
+        state = build_lab(paths, regtest.rpc, tip, transaction)
         print(f"IBTCM1001I VERIFIED={state['validation']['valid']} TIP={tip} MODE=LIVE_REGTEST")
         from http.server import ThreadingHTTPServer
 

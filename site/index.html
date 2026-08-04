@@ -68,6 +68,21 @@
         <div class="event-stream"><div class="console-head"><span>EVENT STREAM</span><span>NEWEST FIRST</span></div><div id="events"></div></div>
       </section>
 
+      <section class="transaction" id="transaction" aria-labelledby="transaction-title">
+        <div class="section-heading">
+          <div><div class="eyebrow">TREASURY TRANSACTION CONTROL</div><h2 id="transaction-title">Follow one transaction</h2></div>
+          <div class="status healthy" id="tx-status">WAITING</div>
+        </div>
+        <div class="tx-summary"><span>TXID</span><code id="txid">Run make lab</code><span>AMOUNT</span><strong id="tx-amount">—</strong><span>CONFIRMATIONS</span><strong id="tx-confirmations">—</strong></div>
+        <div class="tx-rail" id="tx-rail">
+          <article data-tx-state="CREATED"><i>01</i><h3>Created</h3><p>Funded and signed</p><b>WAITING</b></article>
+          <article data-tx-state="BROADCAST"><i>02</i><h3>Broadcast</h3><p>Accepted by node</p><b>WAITING</b></article>
+          <article data-tx-state="MEMPOOL"><i>03</i><h3>Mempool</h3><p>Entry observed</p><b>WAITING</b></article>
+          <article data-tx-state="MINED"><i>04</i><h3>Mined</h3><p>Included in block</p><b>WAITING</b></article>
+          <article data-tx-state="CONFIRMED"><i>05</i><h3>Confirmed</h3><p>Two confirmations</p><b>WAITING</b></article>
+        </div>
+      </section>
+
       <section class="artifacts" id="artifacts" aria-labelledby="artifacts-title">
         <div class="section-heading"><div><div class="eyebrow">PROOF, NOT JUST PIXELS</div><h2 id="artifacts-title">Inspect generated artifacts</h2></div></div>
         <div class="artifact-workbench">

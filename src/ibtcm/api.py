@@ -43,6 +43,10 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
         "lab-state": ("lab-state.json", "application/json"),
         "cobol-evidence": ("cobol-evidence.dat", "text/plain"),
         "cobol-control-report": ("cobol-control-report.txt", "text/plain"),
+        "transaction-lifecycle": ("transaction-lifecycle.json", "application/json"),
+        "cobol-tx-lifecycle": ("cobol-tx-lifecycle.dat", "text/plain"),
+        "cobol-tx-control-report": ("cobol-tx-control-report.txt", "text/plain"),
+        "treasury-report": ("treasury-report.md", "text/markdown"),
     }
 
     class ApiHandler(SimpleHTTPRequestHandler):
@@ -96,6 +100,11 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
                 events_path = lab_dir / "events.jsonl" if lab_dir else None
                 events = load_records(events_path) if events_path else []
                 self.send_json({"items": events, "count": len(events)})
+                return
+            if path == "/api/v1/transaction":
+                transaction_path = lab_dir / "transaction-lifecycle.json" if lab_dir else None
+                transaction = json.loads(transaction_path.read_text()) if transaction_path and transaction_path.exists() else {"lifecycle": []}
+                self.send_json(transaction)
                 return
             if path == "/api/v1/artifacts":
                 available = [

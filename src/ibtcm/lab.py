@@ -2,10 +2,12 @@ import argparse
 import json
 import shutil
 import subprocess
+import threading
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Callable
 
 from .api import handler_factory
 from .evidence import operator_message
@@ -20,6 +22,7 @@ RPC_PASSWORD = "local-regtest-only"
 TREASURY_WALLET = "ibtcm-treasury"
 BENEFICIARY_WALLET = "ibtcm-beneficiary"
 TRANSFER_SATS = 1_000_000
+ProgressCallback = Callable[[str, str, str], None]
 
 
 def utc_now() -> str:
@@ -244,7 +247,7 @@ class LocalRegtest:
             treasury.call("generatetoaddress", [101, address])
         return treasury, beneficiary
 
-    def execute_transaction(self, treasury: BitcoinRpc, beneficiary: BitcoinRpc) -> dict:
+    def execute_transaction(self, treasury: BitcoinRpc, beneficiary: BitcoinRpc, progress: ProgressCallback | None = None) -> dict:
         observed: list[dict] = []
         destination = beneficiary.call("getnewaddress", ["ibtcm-beneficiary", "bech32"])
         amount_btc = TRANSFER_SATS / 100_000_000
@@ -271,6 +274,8 @@ class LocalRegtest:
                     "observed_at": datetime.now(UTC).strftime("%Y%m%d%H%M%S"),
                 }
             )
+            if progress:
+                progress("TX_LIFECYCLE", state, f"Transaction observed as {state.lower()}")
 
         record(1, "CREATED")
         broadcast_txid = self.rpc.call("sendrawtransaction", [signed["hex"]])
@@ -301,10 +306,12 @@ class LocalRegtest:
             pass
 
 
-def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> dict:
+def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, progress: ProgressCallback | None = None) -> dict:
     paths.root.mkdir(parents=True, exist_ok=True)
     evidence_records: list[dict] = []
     events = [event("BITCOIN_CORE", "RUNNING", "Private regtest node RPC is ready", tip=tip)]
+    if progress:
+        progress("VALIDATOR", "RUNNING", f"Verifying blocks 0 through {tip}")
     previous_hash = None
     for height in range(0, tip + 1):
         block_hash = rpc.call("getblockhash", [height])
@@ -317,8 +324,12 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
 
     valid_count = sum(record["valid"] for record in evidence_records)
     events.append(event("VALIDATOR", "COMPLETE", "Block evidence verified", checked=len(evidence_records), valid=valid_count))
+    if progress:
+        progress("VALIDATOR", "COMPLETE", f"Verified {valid_count} of {len(evidence_records)} blocks")
     write_jsonl(paths.evidence, evidence_records)
     events.append(event("EVIDENCE", "WRITTEN", "Append-style evidence contract materialized", file=paths.evidence.name))
+    if progress:
+        progress("EVIDENCE", "WRITTEN", "Append-style evidence contract materialized")
 
     mq_records = [
         {
@@ -338,6 +349,8 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
     )
     write_jsonl(paths.mq_events, mq_records)
     events.append(event("MQ_ADAPTER", "SIMULATED", "MQ-compatible event contract written; no queue manager used", messages=len(mq_records)))
+    if progress:
+        progress("MQ_ADAPTER", "SIMULATED", f"Wrote {len(mq_records)} MQ-contract messages")
 
     operator_lines = [
         "SDSF OUTPUT DISPLAY IBTCM01  JOB00001  DSID 2 LINE 0",
@@ -350,8 +363,12 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
     ]
     paths.spool.write_text("\n".join(operator_lines) + "\n", encoding="utf-8")
     events.append(event("JES_SDSF", "SIMULATED", "Operator spool report generated", file=paths.spool.name))
+    if progress:
+        progress("JES_SDSF", "SIMULATED", "Operator spool report generated")
 
     cobol_result = run_cobol_control(paths, evidence_records)
+    if progress:
+        progress("COBOL_CONTROL", cobol_result["status"], f"Block evidence control RC={cobol_result['return_code']}")
     events.append(
         event(
             "COBOL_CONTROL",
@@ -366,6 +383,8 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
         raise RuntimeError(f"COBOL evidence control did not pass: {cobol_result['message']}")
 
     lifecycle_result = run_lifecycle_cobol_control(paths, transaction["lifecycle"])
+    if progress:
+        progress("COBOL_TX_CONTROL", lifecycle_result["status"], f"Lifecycle control RC={lifecycle_result['return_code']}")
     events.extend(
         event(
             "TX_LIFECYCLE",
@@ -421,9 +440,13 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
         encoding="utf-8",
     )
     events.append(event("TREASURY_REPORT", "COMPLETE", "End-of-run treasury report generated", file=paths.treasury_report.name))
+    if progress:
+        progress("TREASURY_REPORT", "COMPLETE", "End-of-run treasury report generated")
 
     paths.report.write_text(build_report(evidence_records), encoding="utf-8")
     events.append(event("REPORT", "COMPLETE", "Deterministic integrity report generated", file=paths.report.name))
+    if progress:
+        progress("REPORT", "COMPLETE", "Deterministic integrity report generated")
     write_jsonl(paths.events, events)
 
     state = {
@@ -451,6 +474,92 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict) -> 
     return state
 
 
+class LabJobController:
+    """Runs one bounded regtest demonstration at a time.
+
+    The browser can request this predefined job; it cannot submit shell commands,
+    paths, JCL, RPC methods, amounts, or other executable input.
+    """
+
+    def __init__(self, paths: LabPaths, regtest: LocalRegtest):
+        self.paths = paths
+        self.regtest = regtest
+        paths.root.mkdir(parents=True, exist_ok=True)
+        for generated in (
+            paths.evidence,
+            paths.events,
+            paths.mq_events,
+            paths.spool,
+            paths.report,
+            paths.state,
+            paths.cobol_evidence,
+            paths.cobol_report,
+            paths.transaction,
+            paths.cobol_transaction,
+            paths.cobol_transaction_report,
+            paths.treasury_report,
+        ):
+            generated.unlink(missing_ok=True)
+        self._lock = threading.Lock()
+        self._status = "READY"
+        self._events: list[dict] = [event("BITCOIN_CORE", "READY", "Private regtest node is ready; job not submitted")]
+        self._run_number = 0
+        self._error: str | None = None
+
+    def emit(self, stage: str, status: str, message: str) -> None:
+        with self._lock:
+            self._events.append(event(stage, status, message))
+
+    def snapshot(self) -> dict:
+        with self._lock:
+            return {
+                "status": self._status,
+                "run_number": self._run_number,
+                "events": list(self._events),
+                "error": self._error,
+                "authoritative": False,
+                "mode": "LIVE_LOCAL_REGTEST",
+            }
+
+    def start(self) -> tuple[bool, dict]:
+        with self._lock:
+            if self._status == "RUNNING":
+                return False, self.snapshot_unlocked()
+            self._run_number += 1
+            self._status = "RUNNING"
+            self._error = None
+            self._events = [event("JOB", "SUBMITTED", f"IBTCM01 run {self._run_number} submitted from local dashboard")]
+            snapshot = self.snapshot_unlocked()
+        threading.Thread(target=self._run, name="ibtcm-lab-job", daemon=True).start()
+        return True, snapshot
+
+    def snapshot_unlocked(self) -> dict:
+        return {
+            "status": self._status,
+            "run_number": self._run_number,
+            "events": list(self._events),
+            "error": self._error,
+            "authoritative": False,
+            "mode": "LIVE_LOCAL_REGTEST",
+        }
+
+    def _run(self) -> None:
+        try:
+            self.emit("BITCOIN_CORE", "RUNNING", "Preparing treasury and beneficiary wallets")
+            treasury, beneficiary = self.regtest.ensure_wallets_and_funds()
+            transaction = self.regtest.execute_transaction(treasury, beneficiary, self.emit)
+            tip = self.regtest.rpc.call("getblockcount")
+            state = build_lab(self.paths, self.regtest.rpc, tip, transaction, self.emit)
+            self.emit("JOB", "COMPLETE", f"IBTCM01 completed at verified tip {state['bitcoin_core']['tip']}")
+            with self._lock:
+                self._status = "COMPLETE"
+        except Exception as exc:
+            self.emit("JOB", "FAILED", str(exc))
+            with self._lock:
+                self._status = "FAILED"
+                self._error = str(exc)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the local IBTCM subsystem demonstration")
     parser.add_argument("--host", default="127.0.0.1")
@@ -464,15 +573,13 @@ def main() -> None:
     print("IBTCM1000I STARTING PRIVATE BITCOIN CORE REGTEST")
     regtest.start()
     try:
-        treasury, beneficiary = regtest.ensure_wallets_and_funds()
-        transaction = regtest.execute_transaction(treasury, beneficiary)
-        tip = regtest.rpc.call("getblockcount")
-        state = build_lab(paths, regtest.rpc, tip, transaction)
-        print(f"IBTCM1001I VERIFIED={state['validation']['valid']} TIP={tip} MODE=LIVE_REGTEST")
+        regtest.ensure_wallets_and_funds()
+        controller = LabJobController(paths, regtest)
+        print("IBTCM1001I NODE=READY JOB=WAITING_FOR_OPERATOR")
         from http.server import ThreadingHTTPServer
 
-        server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, paths.evidence, paths.root))
-        print(f"IBTCM1002I DASHBOARD=http://{args.host}:{args.port} CTRL_C=STOP")
+        server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, paths.evidence, paths.root, controller))
+        print(f"IBTCM1002I DASHBOARD=http://{args.host}:{args.port} ACTION=PRESS_RUN CTRL_C=STOP")
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -24,6 +24,10 @@
 - [x] Publish all five lifecycle states through the simulated MQ contract
 - [x] Reconcile the lifecycle order and txid with GnuCOBOL
 - [x] Generate a deterministic treasury transaction report
+- [x] Separate local lab startup from operator-triggered job execution
+- [x] Stream job progress into glowing subsystem and transaction views
+- [x] Add a clearly simulated z/OS-style operator presentation
+- [x] Publish the static scripted showcase through GitHub Pages
 - [ ] Install or select a container runtime only if storage headroom improves
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ

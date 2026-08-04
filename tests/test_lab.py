@@ -1,9 +1,10 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
-from ibtcm.lab import LabPaths, cobol_record, event, lifecycle_cobol_record, write_jsonl
+from ibtcm.lab import LabJobController, LabPaths, cobol_record, event, lifecycle_cobol_record, write_jsonl
 
 
 class LabArtifactTests(unittest.TestCase):
@@ -50,6 +51,31 @@ class LabArtifactTests(unittest.TestCase):
         )
         self.assertEqual(len(value), 192)
         self.assertEqual(value[:17], "00105CONFIRMED   ")
+
+    def test_job_controller_is_ready_without_running_the_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = LabJobController(LabPaths(Path(directory)), object())
+            snapshot = controller.snapshot()
+        self.assertEqual(snapshot["status"], "READY")
+        self.assertEqual(snapshot["run_number"], 0)
+        self.assertEqual(snapshot["events"][0]["status"], "READY")
+
+    def test_job_controller_rejects_concurrent_submission(self):
+        gate = threading.Event()
+
+        class BlockingRegtest:
+            def ensure_wallets_and_funds(self):
+                gate.wait(timeout=2)
+                raise RuntimeError("test stop")
+
+        with tempfile.TemporaryDirectory() as directory:
+            controller = LabJobController(LabPaths(Path(directory)), BlockingRegtest())
+            first_started, _ = controller.start()
+            second_started, second = controller.start()
+            gate.set()
+        self.assertTrue(first_started)
+        self.assertFalse(second_started)
+        self.assertEqual(second["status"], "RUNNING")
 
 
 if __name__ == "__main__":

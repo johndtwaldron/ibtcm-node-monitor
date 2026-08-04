@@ -55,22 +55,41 @@ function renderEvents(items) {
 
 async function loadLab() {
   try {
-    const [stateResponse, eventsResponse, artifactsResponse] = await Promise.all([
+    const [stateResponse, eventsResponse, artifactsResponse, transactionResponse] = await Promise.all([
       fetch("api/v1/lab", { cache: "no-store" }),
       fetch("api/v1/events", { cache: "no-store" }),
-      fetch("api/v1/artifacts", { cache: "no-store" })
+      fetch("api/v1/artifacts", { cache: "no-store" }),
+      fetch("api/v1/transaction", { cache: "no-store" })
     ]);
-    if (![stateResponse, eventsResponse, artifactsResponse].every((response) => response.ok && response.headers.get("content-type")?.includes("application/json"))) throw new Error("static mode");
+    if (![stateResponse, eventsResponse, artifactsResponse, transactionResponse].every((response) => response.ok && response.headers.get("content-type")?.includes("application/json"))) throw new Error("static mode");
     const state = await stateResponse.json();
     const eventData = await eventsResponse.json();
     const artifactData = await artifactsResponse.json();
+    const transactionData = await transactionResponse.json();
     document.querySelector("#run-mode").textContent = `${state.mode} · ${state.storage_bytes.toLocaleString()} BYTES`;
     renderEvents(eventData.items);
     renderArtifacts(artifactData.items);
+    renderTransaction(transactionData);
   } catch {
     document.querySelector("#run-mode").textContent = "STATIC PREVIEW · LOCAL LAB OFFLINE";
     renderEvents(fallbackEvents);
   }
+}
+
+function renderTransaction(data) {
+  if (!data.lifecycle?.length) return;
+  const final = data.lifecycle[data.lifecycle.length - 1];
+  document.querySelector("#txid").textContent = data.txid;
+  document.querySelector("#tx-amount").textContent = `${number.format(final.amount_sats)} sats`;
+  document.querySelector("#tx-confirmations").textContent = final.confirmations;
+  document.querySelector("#tx-status").textContent = data.cobol_control?.status === "PASSED" ? "COBOL CONTROL PASSED" : final.state;
+  data.lifecycle.forEach((record) => {
+    const card = document.querySelector(`[data-tx-state="${record.state}"]`);
+    if (card) {
+      card.classList.add("complete");
+      card.querySelector("b").textContent = record.state;
+    }
+  });
 }
 
 function renderArtifacts(items) {

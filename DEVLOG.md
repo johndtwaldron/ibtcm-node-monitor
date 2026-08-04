@@ -2,6 +2,28 @@
 
 This log records meaningful repository changes, the reasoning behind them, and what was actually verified. It should be updated in every project commit.
 
+## 2026-08-04 — Treasury transaction lifecycle
+
+### Changed
+
+- Added separate `ibtcm-treasury` and `ibtcm-beneficiary` regtest wallets.
+- Constructed and signed a raw transaction before broadcast, then observed it through `CREATED → BROADCAST → MEMPOOL → MINED → CONFIRMED`.
+- Added five simulated MQ lifecycle messages, a 192-character fixed-width export, a GnuCOBOL sequence/txid control and a deterministic treasury report.
+- Added a transaction rail and new artifacts to the local browser lab.
+
+### Decision
+
+The transaction uses 1,000,000 valueless regtest satoshis. Bitcoin Core provides the lifecycle facts; Python records them; COBOL independently enforces their order and identity. MQ remains a labelled message-contract simulation.
+
+### Verified
+
+- Preserved one txid across creation, broadcast, mempool observation, mining and two confirmations.
+- Transferred 1,000,000 regtest sats for a 141-sat fee; no real funds were involved.
+- Published five `IBTCM.TX.LIFECYCLE` records through the simulated MQ contract.
+- Accepted all five correct lifecycle records with COBOL `RC=0` and rejected an out-of-order lifecycle with `RC=8`.
+- Passed all 17 automated tests.
+- Displayed the five-stage transaction rail, COBOL status and treasury report in the local browser with no console errors.
+
 ## 2026-08-03 — GnuCOBOL evidence control
 
 ### Changed

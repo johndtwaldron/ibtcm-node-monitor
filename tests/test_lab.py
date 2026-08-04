@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ibtcm.lab import LabPaths, cobol_record, event, write_jsonl
+from ibtcm.lab import LabPaths, cobol_record, event, lifecycle_cobol_record, write_jsonl
 
 
 class LabArtifactTests(unittest.TestCase):
@@ -33,6 +33,23 @@ class LabArtifactTests(unittest.TestCase):
         self.assertEqual(len(value), 160)
         self.assertEqual(value[:13], "0010000000101")
         self.assertEqual(value[87:90], "YYY")
+
+    def test_lifecycle_cobol_record_is_exactly_192_characters(self):
+        value = lifecycle_cobol_record(
+            {
+                "sequence": 5,
+                "state": "CONFIRMED",
+                "txid": "cd" * 32,
+                "amount_sats": 1_000_000,
+                "fee_sats": 141,
+                "block_height": 202,
+                "confirmations": 2,
+                "valid": True,
+                "observed_at": "2026-08-04T10:30:00+00:00",
+            }
+        )
+        self.assertEqual(len(value), 192)
+        self.assertEqual(value[:17], "00105CONFIRMED   ")
 
 
 if __name__ == "__main__":

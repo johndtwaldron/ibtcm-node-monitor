@@ -20,6 +20,10 @@
 - [x] Visualize subsystem handoffs and inspect artifacts in the browser
 - [x] Compile and run a GnuCOBOL fixed-record control over Bitcoin evidence
 - [x] Expose the COBOL input, report and return code in the browser lab
+- [x] Create, sign, broadcast, mine and confirm a two-wallet regtest transaction
+- [x] Publish all five lifecycle states through the simulated MQ contract
+- [x] Reconcile the lifecycle order and txid with GnuCOBOL
+- [x] Generate a deterministic treasury transaction report
 - [ ] Install or select a container runtime only if storage headroom improves
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ

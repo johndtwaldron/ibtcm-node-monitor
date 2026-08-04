@@ -21,7 +21,9 @@ def main() -> None:
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
     assert "sha256sum --check --strict" in dockerfile
     assert "IBTCM_SESSION_SECRET is required" in (ROOT / "scripts" / "fly-entrypoint.sh").read_text(encoding="utf-8")
-    assert 'window.IBTCM_API_BASE = ""' in (ROOT / "site" / "config.js").read_text(encoding="utf-8")
+    assert 'window.IBTCM_API_BASE = "https://ibtcm-demo-jdw.fly.dev"' in (
+        ROOT / "site" / "config.js"
+    ).read_text(encoding="utf-8")
     print("IBTCM deployment configuration: SAFE-OFF and structurally valid")
 
 

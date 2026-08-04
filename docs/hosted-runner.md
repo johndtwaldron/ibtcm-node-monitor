@@ -26,7 +26,7 @@ Render can run Docker-based web services with a public HTTPS URL and attach a pe
 
 ## What is not yet being claimed
 
-The repository now contains a checksum-pinned, multi-architecture `Dockerfile`, a non-root runtime entrypoint, a safe-off `fly.toml`, a manually triggered deployment workflow and static configuration checks. No paid hosted service is provisioned by these files alone.
+The repository contains a checksum-pinned, multi-architecture `Dockerfile`, a non-root runtime entrypoint, a safe-off `fly.toml`, a manually triggered deployment workflow and static configuration checks. The first safe-off instance is deployed at `https://ibtcm-demo-jdw.fly.dev` on one London Machine with an encrypted 1 GB volume.
 
 The public runner must be ephemeral or periodically reset, run only regtest, expose no Bitcoin RPC port, execute one scenario at a time, impose request and runtime limits, sanitize artifacts and retain no user-supplied executable content.
 
@@ -40,6 +40,6 @@ The hosted runner should initially use the same versioned message contract throu
 
 ## Frontend switch
 
-`site/config.js` leaves `window.IBTCM_API_BASE` blank for same-origin local mode. A Pages deployment can set it to the runner's HTTPS origin. If the backend is absent, the page continues to fall back to the clearly labelled scripted showcase.
+`site/config.js` points `window.IBTCM_API_BASE` at the Fly runner's HTTPS origin. If the backend is absent, the page continues to fall back to the clearly labelled scripted showcase.
 
-The Pages URL remains blank until the deployed runner passes direct tests. The Fly configuration also keeps `IBTCM_PUBLIC_DEMO_ENABLED=false`; deployment and public enablement are separate decisions.
+The endpoint was connected only after the deployed runner passed direct health and safety-gate tests. The Fly configuration still keeps `IBTCM_PUBLIC_DEMO_ENABLED=false`; deployment, frontend discovery and public job enablement remain separate decisions.

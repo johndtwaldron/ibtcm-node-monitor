@@ -1,5 +1,25 @@
 # Development log
 
+## 2026-08-04 — Safe-off Fly deployment connected to Pages
+
+### Changed
+
+- Published the three reviewed local commits to the public GitHub repository.
+- Created `ibtcm-demo-jdw` in Fly's London region with one encrypted 1 GB persistent volume and one shared-CPU 1 GB Machine.
+- Generated and staged the session-signing secret in Fly without exposing it in source or command output.
+- Completed the first remote container build and connected `site/config.js` to `https://ibtcm-demo-jdw.fly.dev`.
+
+### Decision
+
+The public frontend may discover the live backend, but public job execution remains independently disabled with `IBTCM_PUBLIC_DEMO_ENABLED=false`. Connecting the endpoint does not authorise transaction scenarios.
+
+### Verification
+
+- Fly remotely built the 129 MB image, verified the Bitcoin Core 30.2 archive checksum and installed GnuCOBOL successfully.
+- The Fly Machine is started in `lhr` and its HTTP health check passes.
+- `GET /api/v1/health` returns `UP` with `authoritative: false`.
+- A correctly signed, allowed-origin job request returns HTTP `503` with `public demonstration is disabled`, proving the safety gate remains active.
+
 ## 2026-08-04 — Safe-off Fly runner package
 
 ### Changed
@@ -12,7 +32,7 @@
 
 ### Decision
 
-The package is intentionally safe-off. `IBTCM_PUBLIC_DEMO_ENABLED=false` and the Pages API URL remains blank. A deployment therefore cannot accept jobs until direct Fly health, secret, origin, rate-limit and failure-path tests pass and John explicitly approves enablement.
+The package was intentionally committed safe-off. At that commit, `IBTCM_PUBLIC_DEMO_ENABLED=false` and the Pages API URL remained blank. A deployment therefore could not accept jobs until direct Fly health, secret, origin, rate-limit and failure-path tests passed and John explicitly approved enablement.
 
 Real IBM MQ is not included in the hosted image. The hosted demonstration retains the labelled MQ-compatible contract until an appropriately licensed service is available.
 

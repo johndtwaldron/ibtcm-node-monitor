@@ -1,9 +1,12 @@
 import argparse
 import json
+import os
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+
+from .security import SessionAuthority
 
 
 def load_records(path: Path) -> list[dict]:
@@ -33,7 +36,17 @@ def summarize(records: list[dict]) -> dict:
     }
 
 
-def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = None, job_controller=None):
+def handler_factory(
+    site_dir: Path,
+    evidence_path: Path,
+    lab_dir: Path | None = None,
+    job_controller=None,
+    *,
+    allowed_origins: set[str] | None = None,
+    session_authority: SessionAuthority | None = None,
+):
+    authority = session_authority or SessionAuthority()
+    allowed = allowed_origins or {"http://127.0.0.1:8080", "http://localhost:8080"}
     artifacts = {
         "evidence": ("evidence.jsonl", "application/x-ndjson"),
         "events": ("events.jsonl", "application/x-ndjson"),
@@ -47,11 +60,28 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
         "cobol-tx-lifecycle": ("cobol-tx-lifecycle.dat", "text/plain"),
         "cobol-tx-control-report": ("cobol-tx-control-report.txt", "text/plain"),
         "treasury-report": ("treasury-report.md", "text/markdown"),
+        "cobol-policy": ("cobol-policy.dat", "text/plain"),
+        "cobol-policy-report": ("cobol-policy-report.txt", "text/plain"),
+        "cobol-tx-negative": ("cobol-tx-negative.dat", "text/plain"),
+        "cobol-tx-negative-report": ("cobol-tx-negative-report.txt", "text/plain"),
     }
 
     class ApiHandler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(site_dir), **kwargs)
+
+        def request_origin(self) -> str | None:
+            return self.headers.get("Origin")
+
+        def origin_allowed(self) -> bool:
+            origin = self.request_origin()
+            return origin is None or origin in allowed
+
+        def add_cors_headers(self) -> None:
+            origin = self.request_origin()
+            if origin and origin in allowed:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
 
         def send_json(self, payload: object, status: HTTPStatus = HTTPStatus.OK) -> None:
             body = json.dumps(payload, indent=2).encode()
@@ -59,6 +89,8 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.add_cors_headers()
             self.end_headers()
             self.wfile.write(body)
 
@@ -76,11 +108,16 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
             self.send_header("Content-Type", f"{content_type}; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.add_cors_headers()
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self) -> None:
             path = urlparse(self.path).path
+            if path.startswith("/api/") and not self.origin_allowed():
+                self.send_json({"error": "origin not allowed"}, HTTPStatus.FORBIDDEN)
+                return
             records = load_records(evidence_path)
             if path == "/api/v1/health":
                 self.send_json({"service": "ibtcm-monitor", "status": "UP", "authoritative": False})
@@ -112,6 +149,12 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
                 else:
                     self.send_json(job_controller.snapshot())
                 return
+            if path == "/api/v1/session":
+                payload = authority.issue()
+                payload["scenarios"] = job_controller.scenarios() if job_controller else []
+                payload["control"] = "bounded-demo-capability"
+                self.send_json(payload)
+                return
             if path == "/api/v1/artifacts":
                 available = [
                     {"id": key, "filename": filename, "url": f"/api/v1/artifacts/{key}"}
@@ -125,12 +168,50 @@ def handler_factory(site_dir: Path, evidence_path: Path, lab_dir: Path | None = 
                 return
             super().do_GET()
 
+        def do_OPTIONS(self) -> None:
+            if not self.origin_allowed():
+                self.send_json({"error": "origin not allowed"}, HTTPStatus.FORBIDDEN)
+                return
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self.add_cors_headers()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-IBTCM-Control")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.end_headers()
+
         def do_POST(self) -> None:
             path = urlparse(self.path).path
             if path != "/api/v1/jobs" or job_controller is None:
                 self.send_json({"error": "job control unavailable"}, HTTPStatus.NOT_FOUND)
                 return
-            started, snapshot = job_controller.start()
+            if not self.origin_allowed():
+                self.send_json({"error": "origin not allowed"}, HTTPStatus.FORBIDDEN)
+                return
+            if not authority.verify(self.headers.get("X-IBTCM-Control")):
+                self.send_json({"error": "missing or invalid control capability"}, HTTPStatus.UNAUTHORIZED)
+                return
+            if self.headers.get_content_type() != "application/json":
+                self.send_json({"error": "content type must be application/json"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                length = -1
+            if length < 2 or length > 1024:
+                self.send_json({"error": "request body must be between 2 and 1024 bytes"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+                return
+            try:
+                body = json.loads(self.rfile.read(length))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self.send_json({"error": "invalid JSON"}, HTTPStatus.BAD_REQUEST)
+                return
+            if not isinstance(body, dict) or set(body) != {"scenario_id"} or not isinstance(body["scenario_id"], str):
+                self.send_json({"error": "only scenario_id is accepted"}, HTTPStatus.BAD_REQUEST)
+                return
+            if body["scenario_id"] not in {item["id"] for item in job_controller.scenarios()}:
+                self.send_json({"error": "unknown scenario_id"}, HTTPStatus.BAD_REQUEST)
+                return
+            started, snapshot = job_controller.start(body["scenario_id"])
             self.send_json(snapshot, HTTPStatus.ACCEPTED if started else HTTPStatus.CONFLICT)
 
     return ApiHandler
@@ -142,8 +223,17 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--site", type=Path, default=Path("site"))
     parser.add_argument("--evidence", type=Path, default=Path("build/evidence.jsonl"))
+    parser.add_argument(
+        "--allowed-origin",
+        action="append",
+        default=[],
+        help="Exact browser origin allowed to call the API (repeatable)",
+    )
     args = parser.parse_args()
-    server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, args.evidence))
+    configured = set(args.allowed_origin)
+    configured.update(filter(None, os.getenv("IBTCM_ALLOWED_ORIGINS", "").split(",")))
+    configured.update({f"http://127.0.0.1:{args.port}", f"http://localhost:{args.port}"})
+    server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, args.evidence, allowed_origins=configured))
     print(f"IBTCM0400I DASHBOARD=http://{args.host}:{args.port} API=/api/v1/summary")
     try:
         server.serve_forever()

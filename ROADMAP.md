@@ -27,13 +27,17 @@
 - [x] Separate local lab startup from operator-triggered job execution
 - [x] Stream job progress into glowing subsystem and transaction views
 - [x] Add a clearly simulated z/OS-style operator presentation
+- [x] Upgrade the presentation to an interactive 24×80 3270-style panel set
 - [x] Publish the static scripted showcase through GitHub Pages
+- [x] Protect job submission with expiring capabilities, exact origins and scenario allowlists
+- [x] Add fee-policy and lifecycle-negative GnuCOBOL scenarios
 - [ ] Install or select a container runtime only if storage headroom improves
 - [ ] Run IBM MQ Advanced for Developers and define queues/channels securely
 - [ ] Verify end-to-end RPC → validator → JSONL → MQ
 - [x] Switch the local dashboard from fixture evidence to live regtest evidence
 - [ ] Reconsider Pages only after the live regtest → evidence → MQ story is demonstrable
-- [ ] Add integration tests and screenshots
+- [x] Add secured API integration tests
+- [ ] Add Playwright browser suites and updated screenshots
 
 ## M2 — portfolio depth
 
@@ -42,6 +46,7 @@
 - [ ] AI narrative provider using aggregates only, with citations to evidence IDs
 - [ ] Read-only ops suggestions with allowlisted recommendation types
 - [x] Fixed-width exporter plus GnuCOBOL batch consumer
+- [ ] Provision an isolated hosted regtest runner after provider/cost review
 
 ## M3 — parity and platform validation
 

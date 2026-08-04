@@ -50,10 +50,10 @@ Python collector -> deterministic verifier -> JSONL evidence
 
 JSONL evidence -> deterministic report -> AI narrative adapter (optional, non-authoritative)
                |-> read-only REST API + browser dashboard
-               `-> fixed-width GnuCOBOL controls (block evidence + transaction lifecycle)
+               `-> fixed-width GnuCOBOL controls (evidence, lifecycle + treasury policy)
 ```
 
-See [docs/architecture.md](docs/architecture.md), [docs/technical-scope.md](docs/technical-scope.md), and [ROADMAP.md](ROADMAP.md).
+See [docs/architecture.md](docs/architecture.md), [docs/technical-scope.md](docs/technical-scope.md), the preserved [hosted demo and product-direction analysis](docs/hosted-demo-and-product-direction.md), and [ROADMAP.md](ROADMAP.md).
 
 ## Run without containers
 
@@ -68,9 +68,15 @@ make lab
 
 Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
 
-For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, prepares the two lab wallets and serves the dashboard in a **ready** state. It does not run the transaction job automatically. Open the dashboard and press **Run IBTCM01 locally** to create the transaction and watch the bounded job progress. Press `Ctrl-C` to stop the web server and private regtest node.
+For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, prepares the two lab wallets and serves the dashboard in a **ready** state. It does not run the transaction job automatically. Open the dashboard, choose one of three allowlisted scenarios and press **Run IBTCM01 locally**. Press `Ctrl-C` to stop the web server and private regtest node.
 
 Each run also constructs and signs a real raw regtest transaction from `ibtcm-treasury` to `ibtcm-beneficiary`, observes `CREATED → BROADCAST → MEMPOOL → MINED → CONFIRMED`, writes every transition to the simulated MQ contract, runs a strict GnuCOBOL sequence control and generates a treasury report. See [the transaction lifecycle specification](docs/transaction-lifecycle-spec.md).
+
+The current scenarios demonstrate three enterprise outcomes over real regtest facts:
+
+- **Standard treasury payment:** lifecycle and evidence controls pass with `RC=0`.
+- **Fee policy warning:** Bitcoin accepts and confirms the payment, while `IBTCMPOL` returns the expected treasury warning `RC=4`.
+- **Lifecycle negative control:** the real transaction remains valid, while an altered fixed-width copy is deliberately rejected by `IBTCMTXL` with `RC=8`.
 
 The live lab requires the existing `bitcoind` and `cobc` executables but installs no packages when it runs. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
 
@@ -80,10 +86,12 @@ The COBOL control uses GnuCOBOL 3.2 (`cobc`) on macOS. GnuCOBOL is an open-sourc
 
 The orange-on-jet-black dashboard has two explicitly different execution modes:
 
-- **Local live mode:** the Run button calls a bounded local endpoint, which launches the predefined regtest/Cobol job and exposes its progress. The browser cannot submit arbitrary commands, RPC methods, file paths or amounts.
-- **GitHub Pages mode:** the Run button animates a scripted, clearly labelled showcase because a static Pages site cannot run Bitcoin Core or GnuCOBOL. It exists to explain the architecture, not fabricate a live backend.
+- **Connected live mode:** the Run button calls a bounded local or hosted endpoint. A short-lived signed capability, exact-origin check and scenario allowlist protect submission. The browser cannot submit arbitrary commands, RPC methods, file paths, JCL or amounts.
+- **Fallback Pages mode:** if no backend is configured, the Run button animates a scripted, clearly labelled showcase. It exists to explain the architecture, not fabricate a live backend.
 
-The **z/OS-style view** restyles the interface as a green-screen operator panel and mirrors job messages in an SDSF-like presentation. It is explicitly a simulation and not evidence of z/OS execution.
+The **z/OS-style view** is now an interactive 24×80 3270-style display with menu, SDSF-like live status, design-target JCL, COBOL control and transaction-fact panels. It renders the same job snapshot and transaction facts as the modern interface. It is explicitly a browser simulation, not an emulator session or evidence of z/OS execution.
+
+GitHub Pages can call a real remote runner without this Mac remaining online. The recommended first target is a Docker-capable Render web service with persistent storage; Fly.io is a strong alternative. See [the hosted runner design](docs/hosted-runner.md) and [the API security boundary](docs/api-security.md). Provisioning remains a separate account/cost decision and has not been performed yet.
 
 Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 
@@ -97,7 +105,10 @@ REST endpoints:
 - `GET /api/v1/artifacts`
 - `GET /api/v1/transaction`
 - `GET /api/v1/job`
-- `POST /api/v1/jobs` (starts only the predefined local demonstration)
+- `GET /api/v1/session` (short-lived job capability and scenario allowlist)
+- `POST /api/v1/jobs` (accepts only one allowlisted `scenario_id`)
+
+The machine-readable contract is in [api/openapi.yaml](api/openapi.yaml).
 
 ## Live regtest and IBM MQ
 

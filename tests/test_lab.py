@@ -4,7 +4,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from ibtcm.lab import LabJobController, LabPaths, cobol_record, event, lifecycle_cobol_record, write_jsonl
+from ibtcm.lab import LabJobController, LabPaths, cobol_record, event, lifecycle_cobol_record, policy_cobol_record, write_jsonl
 
 
 class LabArtifactTests(unittest.TestCase):
@@ -51,6 +51,25 @@ class LabArtifactTests(unittest.TestCase):
         )
         self.assertEqual(len(value), 192)
         self.assertEqual(value[:17], "00105CONFIRMED   ")
+
+    def test_policy_cobol_record_is_exactly_160_characters(self):
+        value = policy_cobol_record(
+            {
+                "txid": "ef" * 32,
+                "lifecycle": [{"amount_sats": 1_000_000, "fee_sats": 141, "confirmations": 2, "valid": True}],
+            },
+            100,
+        )
+        self.assertEqual(len(value), 160)
+        self.assertEqual(value[:3], "001")
+        self.assertEqual(value[115:131], "0000000000000100")
+
+    def test_unknown_scenario_is_rejected_without_starting_thread(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = LabJobController(LabPaths(Path(directory)), object())
+            started, snapshot = controller.start("not-allowlisted")
+        self.assertFalse(started)
+        self.assertEqual(snapshot["error"], "unknown scenario_id")
 
     def test_job_controller_is_ready_without_running_the_job(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import threading
@@ -23,6 +24,27 @@ TREASURY_WALLET = "ibtcm-treasury"
 BENEFICIARY_WALLET = "ibtcm-beneficiary"
 TRANSFER_SATS = 1_000_000
 ProgressCallback = Callable[[str, str, str], None]
+
+SCENARIOS = {
+    "standard-payment": {
+        "id": "standard-payment",
+        "title": "Standard treasury payment",
+        "description": "A real regtest payment passes lifecycle and block-evidence COBOL controls.",
+        "expected": "PASS",
+    },
+    "fee-policy-warning": {
+        "id": "fee-policy-warning",
+        "title": "Fee policy warning",
+        "description": "A valid regtest payment is accepted by Bitcoin but exceeds a deliberately tight treasury fee policy.",
+        "expected": "WARNING",
+    },
+    "lifecycle-negative-control": {
+        "id": "lifecycle-negative-control",
+        "title": "Lifecycle negative control",
+        "description": "A real valid payment is preserved, while an altered control copy proves COBOL rejects an out-of-order state.",
+        "expected": "EXPECTED_REJECTION",
+    },
+}
 
 
 def utc_now() -> str:
@@ -84,6 +106,22 @@ class LabPaths:
     @property
     def treasury_report(self) -> Path:
         return self.root / "treasury-report.md"
+
+    @property
+    def policy_record(self) -> Path:
+        return self.root / "cobol-policy.dat"
+
+    @property
+    def policy_report(self) -> Path:
+        return self.root / "cobol-policy-report.txt"
+
+    @property
+    def negative_lifecycle(self) -> Path:
+        return self.root / "cobol-tx-negative.dat"
+
+    @property
+    def negative_report(self) -> Path:
+        return self.root / "cobol-tx-negative-report.txt"
 
 
 def write_jsonl(path: Path, records: list[dict]) -> None:
@@ -186,6 +224,49 @@ def compile_and_run_cobol(source_name: str, binary_name: str, cwd: Path) -> dict
 def run_lifecycle_cobol_control(paths: LabPaths, lifecycle: list[dict]) -> dict:
     paths.cobol_transaction.write_text("".join(lifecycle_cobol_record(record) + "\n" for record in lifecycle), encoding="ascii")
     return compile_and_run_cobol("IBTCMTXL.cob", "ibtcmtxl", paths.root)
+
+
+def policy_cobol_record(transaction: dict, max_fee_sats: int) -> str:
+    final = transaction["lifecycle"][-1]
+    value = "".join(
+        [
+            "001",
+            str(transaction["txid"]).lower()[:64].ljust(64, "0"),
+            f"{int(final['amount_sats']):016d}",
+            f"{int(final['fee_sats']):016d}",
+            f"{2_000_000:016d}",
+            f"{max_fee_sats:016d}",
+            f"{int(final['confirmations']):06d}",
+            "Y" if final["valid"] else "N",
+            " " * 22,
+        ]
+    )
+    if len(value) != 160:
+        raise ValueError(f"COBOL policy record must be 160 characters, got {len(value)}")
+    return value
+
+
+def run_policy_cobol_control(paths: LabPaths, transaction: dict, max_fee_sats: int) -> dict:
+    paths.policy_record.write_text(policy_cobol_record(transaction, max_fee_sats) + "\n", encoding="ascii")
+    return compile_and_run_cobol("IBTCMPOL.cob", "ibtcmpol", paths.root)
+
+
+def run_negative_lifecycle_control(paths: LabPaths, lifecycle: list[dict]) -> dict:
+    altered = [dict(record) for record in lifecycle]
+    altered[2]["state"] = "MINED"
+    control_dir = paths.root / "negative-control"
+    control_dir.mkdir(exist_ok=True)
+    (control_dir / "cobol-tx-lifecycle.dat").write_text(
+        "".join(lifecycle_cobol_record(record) + "\n" for record in altered), encoding="ascii"
+    )
+    result = compile_and_run_cobol("IBTCMTXL.cob", "ibtcmtxl-negative", control_dir)
+    paths.negative_lifecycle.write_text(
+        "".join(lifecycle_cobol_record(record) + "\n" for record in altered), encoding="ascii"
+    )
+    generated = control_dir / "cobol-tx-control-report.txt"
+    if generated.exists():
+        paths.negative_report.write_text(generated.read_text(encoding="utf-8"), encoding="utf-8")
+    return result
 
 
 class LocalRegtest:
@@ -306,7 +387,14 @@ class LocalRegtest:
             pass
 
 
-def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, progress: ProgressCallback | None = None) -> dict:
+def build_lab(
+    paths: LabPaths,
+    rpc: BitcoinRpc,
+    tip: int,
+    transaction: dict,
+    progress: ProgressCallback | None = None,
+    scenario_id: str = "standard-payment",
+) -> dict:
     paths.root.mkdir(parents=True, exist_ok=True)
     evidence_records: list[dict] = []
     events = [event("BITCOIN_CORE", "RUNNING", "Private regtest node RPC is ready", tip=tip)]
@@ -408,10 +496,56 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, pro
         write_jsonl(paths.events, events)
         raise RuntimeError(f"COBOL transaction lifecycle control did not pass: {lifecycle_result['message']}")
 
+    scenario_control = {"status": "NOT_APPLICABLE", "return_code": None, "message": "No additional scenario control"}
+    if scenario_id == "fee-policy-warning":
+        # This low threshold is intentional: the scenario demonstrates that a
+        # transaction can be consensus-valid while requiring treasury review.
+        scenario_control = run_policy_cobol_control(paths, transaction, max_fee_sats=100)
+        expected_warning = scenario_control["return_code"] == 4
+        status = "EXPECTED_WARNING" if expected_warning else "UNEXPECTED_RESULT"
+        if progress:
+            progress("COBOL_POLICY", status, f"Treasury fee policy RC={scenario_control['return_code']}")
+        events.append(
+            event(
+                "COBOL_POLICY",
+                status,
+                "GnuCOBOL treasury policy control completed",
+                control_status=scenario_control["status"],
+                return_code=scenario_control["return_code"],
+                output=scenario_control["message"],
+            )
+        )
+        if not expected_warning:
+            write_jsonl(paths.events, events)
+            raise RuntimeError(f"fee-policy scenario expected COBOL RC=4, got {scenario_control['return_code']}")
+        scenario_control = {**scenario_control, "status": status}
+    elif scenario_id == "lifecycle-negative-control":
+        scenario_control = run_negative_lifecycle_control(paths, transaction["lifecycle"])
+        expected_rejection = scenario_control["return_code"] == 8
+        status = "EXPECTED_REJECTION" if expected_rejection else "UNEXPECTED_RESULT"
+        if progress:
+            progress("COBOL_NEGATIVE", status, f"Altered lifecycle control RC={scenario_control['return_code']}")
+        events.append(
+            event(
+                "COBOL_NEGATIVE",
+                status,
+                "GnuCOBOL rejected the deliberately altered control copy",
+                control_status=scenario_control["status"],
+                return_code=scenario_control["return_code"],
+                output=scenario_control["message"],
+            )
+        )
+        if not expected_rejection:
+            write_jsonl(paths.events, events)
+            raise RuntimeError(f"negative-control scenario expected COBOL RC=8, got {scenario_control['return_code']}")
+        scenario_control = {**scenario_control, "status": status}
+
     transaction_payload = {
         **transaction,
         "cobol_control": lifecycle_result,
         "final": transaction["lifecycle"][-1],
+        "scenario": SCENARIOS[scenario_id],
+        "scenario_control": scenario_control,
     }
     paths.transaction.write_text(json.dumps(transaction_payload, indent=2), encoding="utf-8")
     final = transaction["lifecycle"][-1]
@@ -433,6 +567,8 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, pro
                 f"- Lifecycle: {' → '.join(item['state'] for item in transaction['lifecycle'])}",
                 f"- Block evidence COBOL RC: {cobol_result['return_code']}",
                 f"- Lifecycle COBOL RC: {lifecycle_result['return_code']}",
+                f"- Scenario: {SCENARIOS[scenario_id]['title']} (`{scenario_id}`)",
+                f"- Scenario control result: {scenario_control['status']} / RC {scenario_control['return_code']}",
                 "- MQ delivery: simulated contract only",
                 "",
             ]
@@ -451,6 +587,7 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, pro
 
     state = {
         "generated_at": utc_now(),
+        "scenario": SCENARIOS[scenario_id],
         "mode": "LIVE_REGTEST",
         "bitcoin_core": {"network": "regtest", "rpc": RPC_URL, "tip": tip},
         "validation": {"checked": len(evidence_records), "valid": valid_count, "requiring_review": len(evidence_records) - valid_count},
@@ -459,10 +596,11 @@ def build_lab(paths: LabPaths, rpc: BitcoinRpc, tip: int, transaction: dict, pro
             "jes_sdsf": "SIMULATED_OUTPUT",
             "cobol": f"GNUCOBOL_{cobol_result['status']}",
             "cobol_tx": f"GNUCOBOL_{lifecycle_result['status']}",
+            "cobol_scenario": scenario_control["status"],
             "ai": "DISABLED",
         },
         "storage_bytes": sum(path.stat().st_size for path in paths.root.rglob("*") if path.is_file()),
-        "transaction": {
+                "transaction": {
             "txid": transaction["txid"],
             "amount_sats": TRANSFER_SATS,
             "state": final["state"],
@@ -498,12 +636,17 @@ class LabJobController:
             paths.cobol_transaction,
             paths.cobol_transaction_report,
             paths.treasury_report,
+            paths.policy_record,
+            paths.policy_report,
+            paths.negative_lifecycle,
+            paths.negative_report,
         ):
             generated.unlink(missing_ok=True)
         self._lock = threading.Lock()
         self._status = "READY"
         self._events: list[dict] = [event("BITCOIN_CORE", "READY", "Private regtest node is ready; job not submitted")]
         self._run_number = 0
+        self._scenario_id: str | None = None
         self._error: str | None = None
 
     def emit(self, stage: str, status: str, message: str) -> None:
@@ -515,20 +658,30 @@ class LabJobController:
             return {
                 "status": self._status,
                 "run_number": self._run_number,
+                "scenario_id": self._scenario_id,
                 "events": list(self._events),
                 "error": self._error,
                 "authoritative": False,
                 "mode": "LIVE_LOCAL_REGTEST",
             }
 
-    def start(self) -> tuple[bool, dict]:
+    def scenarios(self) -> list[dict]:
+        return list(SCENARIOS.values())
+
+    def start(self, scenario_id: str = "standard-payment") -> tuple[bool, dict]:
         with self._lock:
+            if scenario_id not in SCENARIOS:
+                snapshot = self.snapshot_unlocked()
+                snapshot["error"] = "unknown scenario_id"
+                snapshot["allowed_scenarios"] = list(SCENARIOS)
+                return False, snapshot
             if self._status == "RUNNING":
                 return False, self.snapshot_unlocked()
             self._run_number += 1
             self._status = "RUNNING"
+            self._scenario_id = scenario_id
             self._error = None
-            self._events = [event("JOB", "SUBMITTED", f"IBTCM01 run {self._run_number} submitted from local dashboard")]
+            self._events = [event("JOB", "SUBMITTED", f"IBTCM01 run {self._run_number} submitted", scenario_id=scenario_id)]
             snapshot = self.snapshot_unlocked()
         threading.Thread(target=self._run, name="ibtcm-lab-job", daemon=True).start()
         return True, snapshot
@@ -537,6 +690,7 @@ class LabJobController:
         return {
             "status": self._status,
             "run_number": self._run_number,
+            "scenario_id": self._scenario_id,
             "events": list(self._events),
             "error": self._error,
             "authoritative": False,
@@ -549,7 +703,7 @@ class LabJobController:
             treasury, beneficiary = self.regtest.ensure_wallets_and_funds()
             transaction = self.regtest.execute_transaction(treasury, beneficiary, self.emit)
             tip = self.regtest.rpc.call("getblockcount")
-            state = build_lab(self.paths, self.regtest.rpc, tip, transaction, self.emit)
+            state = build_lab(self.paths, self.regtest.rpc, tip, transaction, self.emit, self._scenario_id or "standard-payment")
             self.emit("JOB", "COMPLETE", f"IBTCM01 completed at verified tip {state['bitcoin_core']['tip']}")
             with self._lock:
                 self._status = "COMPLETE"
@@ -578,7 +732,12 @@ def main() -> None:
         print("IBTCM1001I NODE=READY JOB=WAITING_FOR_OPERATOR")
         from http.server import ThreadingHTTPServer
 
-        server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, paths.evidence, paths.root, controller))
+        origins = {f"http://127.0.0.1:{args.port}", f"http://localhost:{args.port}"}
+        origins.update(filter(None, os.getenv("IBTCM_ALLOWED_ORIGINS", "").split(",")))
+        server = ThreadingHTTPServer(
+            (args.host, args.port),
+            handler_factory(args.site, paths.evidence, paths.root, controller, allowed_origins=origins),
+        )
         print(f"IBTCM1002I DASHBOARD=http://{args.host}:{args.port} ACTION=PRESS_RUN CTRL_C=STOP")
         try:
             server.serve_forever()

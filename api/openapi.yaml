@@ -1,0 +1,75 @@
+openapi: 3.1.0
+info:
+  title: IBTCM bounded demonstration API
+  version: 0.2.0
+  description: Valueless regtest demonstration. This API is not a generic job or Bitcoin RPC service.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /api/v1/session:
+    get:
+      summary: Issue a short-lived demo capability and list allowlisted scenarios
+      responses:
+        "200":
+          description: Capability issued
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Session"}
+  /api/v1/jobs:
+    post:
+      summary: Start one bounded scenario
+      parameters:
+        - in: header
+          name: X-IBTCM-Control
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scenario_id]
+              properties:
+                scenario_id:
+                  type: string
+                  enum: [standard-payment, fee-policy-warning, lifecycle-negative-control]
+      responses:
+        "202": {description: Job accepted}
+        "400": {description: Request or scenario rejected}
+        "401": {description: Capability missing, invalid or expired}
+        "403": {description: Origin rejected}
+        "409": {description: Another job is running}
+  /api/v1/job:
+    get:
+      summary: Read current job progress
+      responses:
+        "200": {description: Current job snapshot}
+  /api/v1/transaction:
+    get:
+      summary: Read the generated transaction facts and COBOL results
+      responses:
+        "200": {description: Transaction lifecycle}
+  /api/v1/artifacts:
+    get:
+      summary: List generated allowlisted artifacts
+      responses:
+        "200": {description: Artifact list}
+components:
+  schemas:
+    Session:
+      type: object
+      required: [token, expires_at, scenarios]
+      properties:
+        token: {type: string}
+        expires_at: {type: integer}
+        scenarios:
+          type: array
+          items:
+            type: object
+            required: [id, title, expected]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              expected: {type: string}

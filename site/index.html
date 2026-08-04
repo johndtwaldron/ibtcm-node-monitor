@@ -22,19 +22,26 @@
         <h1>Verify Bitcoin.<br><span>Keep the evidence.</span></h1>
         <p class="lead">A mainframe-friendly control layer that turns observations from an institution’s own Bitcoin Core node into deterministic checks, enterprise messages and audit-ready evidence.</p>
         <div class="hero-actions">
+          <label class="scenario-picker">SCENARIO
+            <select id="scenario-select" aria-label="Demonstration scenario">
+              <option value="standard-payment">Standard treasury payment</option>
+              <option value="fee-policy-warning">Fee policy warning</option>
+              <option value="lifecycle-negative-control">Lifecycle negative control</option>
+            </select>
+          </label>
           <button class="button primary" id="run-job" type="button">CHECKING LOCAL LAB</button>
           <a class="button secondary" href="#systems">View monitor</a>
           <a class="button secondary" href="#boundary">See the boundary</a>
         </div>
-        <p class="run-note">Local mode executes Bitcoin Core regtest and GnuCOBOL. GitHub Pages runs a clearly labelled scripted showcase.</p>
+        <p class="run-note">Connected mode executes Bitcoin Core regtest and GnuCOBOL on a local or hosted runner. Without a runner, GitHub Pages uses a clearly labelled scripted showcase.</p>
       </section>
 
       <section class="operator-panel" id="operator" aria-labelledby="operator-title">
-        <div class="operator-bar"><span>IBTCM PRIMARY OPTION MENU</span><span>SIMULATED z/OS OPERATOR VIEW</span></div>
-        <div class="operator-body">
-          <div class="operator-copy"><p>ISPF COMMAND ===&gt; <strong>SUBMIT 'IBTCM.JCL(IBTCM01)'</strong></p><h2 id="operator-title">Bitcoin Node Control Subsystem</h2><p>Select the bounded demonstration job. This panel imitates familiar ISPF/SDSF interaction; it is not connected to z/OS.</p><button id="panel-submit" type="button">SUBMIT IBTCM01</button><span id="job-state">JOB READY</span></div>
-          <pre id="operator-output" aria-live="polite">READY
-===&gt; SUBMIT 'IBTCM.JCL(IBTCM01)'</pre>
+        <div class="operator-bar"><span id="operator-title">IBTCM PRIMARY OPTION MENU</span><span>SIMULATED 3270 · 24×80 · NOT z/OS</span></div>
+        <div class="terminal-bezel">
+          <pre id="operator-output" class="terminal-screen" aria-live="polite"></pre>
+          <div class="terminal-input"><label for="terminal-command">OPTION OR COMMAND ===&gt;</label><input id="terminal-command" maxlength="48" autocomplete="off" spellcheck="false"><button id="terminal-enter" type="button">ENTER</button></div>
+          <div class="terminal-keys"><button data-pf="MENU">PF3 MENU</button><button data-pf="SDSF">PF4 SDSF</button><button data-pf="JCL">PF5 JCL</button><button data-pf="COBOL">PF6 COBOL</button><button data-pf="TX">PF7 TX FACTS</button><button id="panel-submit" type="button">SUBMIT IBTCM01</button><span id="job-state">JOB READY</span></div>
         </div>
       </section>
 
@@ -85,6 +92,7 @@
           <div class="status healthy" id="tx-status">WAITING</div>
         </div>
         <div class="tx-summary"><span>TXID</span><code id="txid">Press Run IBTCM01</code><span>AMOUNT</span><strong id="tx-amount">—</strong><span>CONFIRMATIONS</span><strong id="tx-confirmations">—</strong></div>
+        <div class="scenario-result" id="scenario-result">Select a bounded scenario. Consensus validation and COBOL policy control remain separate.</div>
         <div class="tx-rail" id="tx-rail">
           <article data-tx-state="CREATED"><i>01</i><h3>Created</h3><p>Funded and signed</p><b>WAITING</b></article>
           <article data-tx-state="BROADCAST"><i>02</i><h3>Broadcast</h3><p>Accepted by node</p><b>WAITING</b></article>
@@ -123,6 +131,7 @@
     </main>
 
     <footer><span>Concept and direction by John Waldron · Developed with ChatGPT/Codex assistance</span><span>Independent project · Not affiliated with IBM</span></footer>
+    <script src="config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -7,7 +7,7 @@
 - **Evidence port:** append-only JSONL today; Db2/SMF-style adapters later.
 - **Messaging port:** stdout for the portable demo; optional real IBM MQ queue publisher.
 - **Presentation port:** deterministic Markdown report.
-- **Operator port:** read-only evidence resources plus one bounded local job-submission action; the browser cannot submit commands or job parameters.
+- **Operator port:** read-only evidence resources plus one capability-protected, scenario-allowlisted job action; the browser cannot submit commands or job parameters.
 - **AI port:** optional narrative provider, explicitly non-authoritative.
 
 The domain core imports none of the RPC, MQ, database, or AI implementations. This makes Java parity and future platform adapters testable against the same evidence schema.
@@ -28,9 +28,9 @@ Each record includes the observed and computed Merkle roots, chain-link result, 
 
 These are architectural seams, not claims that this repository currently runs on z/OS.
 
-## Browser boundary
+## Browser and hosted-runner boundary
 
-The GitHub Pages deployment is a static portfolio demonstration and uses a scripted regtest showcase. It cannot run Python, reach Bitcoin Core, compile COBOL, or consume MQ. Locally, the same files are served beside an API that can launch exactly one predefined demonstration job and expose its progress and evidence. It accepts no commands, paths, RPC methods, transaction amounts or JCL from the browser. A production control plane would require authentication, authorization, change control and a considerably stronger execution boundary.
+GitHub Pages is always static, but it can call the same API on an isolated HTTPS container runner. The runner—not Pages—can host Python, private Bitcoin Core regtest and GnuCOBOL. If no runner is configured, Pages uses a clearly labelled scripted showcase. Locally, the same files are served beside the live API. The API accepts no commands, paths, RPC methods, transaction amounts or JCL from the browser. See [api-security.md](api-security.md) and [hosted-runner.md](hosted-runner.md).
 
 ## Node decentralization
 

@@ -1,6 +1,40 @@
 # Development log
 
+## 2026-08-04 — Secured scenarios and live 3270 facts
+
+### Changed
+
+- Added short-lived HMAC-signed job capabilities, exact-origin CORS checks, request-size/content checks and a strict scenario allowlist.
+- Added three server-owned real-regtest scenarios: standard payment, fee-policy warning and lifecycle negative control.
+- Added `IBTCMPOL`, a GnuCOBOL treasury-policy program that distinguishes accepted controls (`RC=0`), policy warnings (`RC=4`) and invalid input (`RC=8`).
+- Preserved the valid Bitcoin lifecycle while proving that `IBTCMTXL` rejects a deliberately altered copy with `RC=8`.
+- Replaced the green recolour alone with an interactive 24×80 3270-style menu, SDSF, JCL, COBOL and transaction-facts display driven by the same API state as the modern view.
+- Added an OpenAPI contract plus hosted-runner and API-security documentation.
+- Preserved and linked the earlier hosted-demo/product-direction analysis.
+
+### Decision
+
+GitHub Pages may remain the public frontend while an isolated Render or Fly.io container runs Bitcoin Core regtest, Python and GnuCOBOL. The Mac does not need to stay online. Real IBM MQ Developer remains local because its licence is not appropriate for casual public hosting; the hosted runner will retain the replaceable MQ message contract until a properly entitled MQ service exists.
+
+COBOL does not validate Bitcoin consensus. Bitcoin Core and deterministic Python establish the facts; COBOL performs lifecycle reconciliation and treasury-policy control over fixed-width enterprise records. The 3270 interface is a faithful display mode over those same facts, not a z/OS or terminal-emulator claim.
+
+### Verification
+
+- Added positive and warning-path integration tests for `IBTCMPOL`.
+- Added secured API tests covering valid capabilities, missing capabilities, untrusted origins, unknown scenarios and arbitrary-field rejection.
+- Added exact-length tests for the 160-character policy record and allowlist rejection at the controller.
+- Passed all 31 automated Python/API/GnuCOBOL tests plus JavaScript syntax validation.
+- Ran all three real-regtest scenarios through the secured API; standard completed, fee policy completed with expected `RC=4`, and the negative copy completed with expected `RC=8` while the original lifecycle stayed valid at `RC=0`.
+- Submitted the negative scenario from the browser, observed 18 live events and 14 generated artifacts, and found no browser warnings or errors.
+- Verified the 3270 display is exactly 24 lines, can switch among menu/SDSF/JCL/COBOL/transaction panels, and shows the same txid and return codes as the modern view.
+
 This log records meaningful repository changes, the reasoning behind them, and what was actually verified. It should be updated in every project commit.
+
+## 2026-08-04 — Hosted-demo and product-direction note
+
+- Preserved the architecture discussion covering hosted execution, 3270 presentation, transaction scenarios, COBOL integration, Lightning, QA and reporting in [docs/hosted-demo-and-product-direction.md](docs/hosted-demo-and-product-direction.md).
+- Recorded it as design input rather than silently expanding the implemented MVP.
+- No runtime behavior changed in this documentation-only update.
 
 ## 2026-08-04 — Operator-triggered live job and Pages showcase
 

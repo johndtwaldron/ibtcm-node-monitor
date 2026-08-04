@@ -47,6 +47,12 @@
 - [ ] Read-only ops suggestions with allowlisted recommendation types
 - [x] Fixed-width exporter plus GnuCOBOL batch consumer
 - [ ] Provision an isolated hosted regtest runner after provider/cost review
+- [x] Add checksum-pinned Docker/Fly packaging with safe-off defaults
+- [x] Add public cooldown, deadline, artifact limit, persistent signing and sanitised errors
+- [x] Add a manual-only Fly deployment workflow and configuration QA
+- [ ] Build the image through a Docker-compatible or Fly remote builder
+- [ ] Create the Fly app/volume and perform direct safe-off health tests
+- [ ] Enable public jobs and connect Pages only after hosted QA
 
 ## M3 — parity and platform validation
 

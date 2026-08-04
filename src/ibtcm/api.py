@@ -1,12 +1,20 @@
 import argparse
 import json
 import os
+import ipaddress
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from .security import SessionAuthority
+from .security import JobAdmissionGate, SessionAuthority
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def load_records(path: Path) -> list[dict]:
@@ -44,8 +52,13 @@ def handler_factory(
     *,
     allowed_origins: set[str] | None = None,
     session_authority: SessionAuthority | None = None,
+    admission_gate: JobAdmissionGate | None = None,
+    public_demo_enabled: bool = True,
+    trust_proxy: bool = False,
+    max_artifact_bytes: int = 1_000_000,
 ):
-    authority = session_authority or SessionAuthority()
+    authority = session_authority or SessionAuthority.from_environment()
+    gate = admission_gate or JobAdmissionGate()
     allowed = allowed_origins or {"http://127.0.0.1:8080", "http://localhost:8080"}
     artifacts = {
         "evidence": ("evidence.jsonl", "application/x-ndjson"),
@@ -83,13 +96,15 @@ def handler_factory(
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
 
-        def send_json(self, payload: object, status: HTTPStatus = HTTPStatus.OK) -> None:
+        def send_json(self, payload: object, status: HTTPStatus = HTTPStatus.OK, headers: dict[str, str] | None = None) -> None:
             body = json.dumps(payload, indent=2).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.add_cors_headers()
             self.end_headers()
             self.wfile.write(body)
@@ -102,6 +117,9 @@ def handler_factory(
             path = lab_dir / filename
             if not path.exists():
                 self.send_json({"error": "artifact not generated"}, HTTPStatus.NOT_FOUND)
+                return
+            if path.stat().st_size > max_artifact_bytes:
+                self.send_json({"error": "artifact exceeds public size limit"}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
                 return
             body = path.read_bytes()
             self.send_response(HTTPStatus.OK)
@@ -184,6 +202,9 @@ def handler_factory(
             if path != "/api/v1/jobs" or job_controller is None:
                 self.send_json({"error": "job control unavailable"}, HTTPStatus.NOT_FOUND)
                 return
+            if not public_demo_enabled:
+                self.send_json({"error": "public demonstration is disabled"}, HTTPStatus.SERVICE_UNAVAILABLE)
+                return
             if not self.origin_allowed():
                 self.send_json({"error": "origin not allowed"}, HTTPStatus.FORBIDDEN)
                 return
@@ -211,8 +232,30 @@ def handler_factory(
             if body["scenario_id"] not in {item["id"] for item in job_controller.scenarios()}:
                 self.send_json({"error": "unknown scenario_id"}, HTTPStatus.BAD_REQUEST)
                 return
+            client_id = self.client_identifier()
+            retry_after = gate.retry_after(client_id)
+            if retry_after:
+                self.send_json(
+                    {"error": "demo cooldown active", "retry_after_seconds": retry_after},
+                    HTTPStatus.TOO_MANY_REQUESTS,
+                    {"Retry-After": str(retry_after)},
+                )
+                return
             started, snapshot = job_controller.start(body["scenario_id"])
+            if started:
+                gate.record(client_id)
             self.send_json(snapshot, HTTPStatus.ACCEPTED if started else HTTPStatus.CONFLICT)
+
+        def client_identifier(self) -> str:
+            candidate = self.client_address[0]
+            if trust_proxy:
+                forwarded = self.headers.get("Fly-Client-IP") or self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                if forwarded:
+                    candidate = forwarded
+            try:
+                return str(ipaddress.ip_address(candidate))
+            except ValueError:
+                return "invalid-client"
 
     return ApiHandler
 
@@ -233,7 +276,18 @@ def main() -> None:
     configured = set(args.allowed_origin)
     configured.update(filter(None, os.getenv("IBTCM_ALLOWED_ORIGINS", "").split(",")))
     configured.update({f"http://127.0.0.1:{args.port}", f"http://localhost:{args.port}"})
-    server = ThreadingHTTPServer((args.host, args.port), handler_factory(args.site, args.evidence, allowed_origins=configured))
+    server = ThreadingHTTPServer(
+        (args.host, args.port),
+        handler_factory(
+            args.site,
+            args.evidence,
+            allowed_origins=configured,
+            admission_gate=JobAdmissionGate(int(os.getenv("IBTCM_JOB_COOLDOWN_SECONDS", "120"))),
+            public_demo_enabled=env_bool("IBTCM_PUBLIC_DEMO_ENABLED", True),
+            trust_proxy=env_bool("IBTCM_TRUST_PROXY"),
+            max_artifact_bytes=int(os.getenv("IBTCM_MAX_ARTIFACT_BYTES", "1000000")),
+        ),
+    )
     print(f"IBTCM0400I DASHBOARD=http://{args.host}:{args.port} API=/api/v1/summary")
     try:
         server.serve_forever()

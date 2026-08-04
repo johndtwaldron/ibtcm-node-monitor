@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from ibtcm.api import handler_factory
-from ibtcm.security import SessionAuthority
+from ibtcm.security import JobAdmissionGate, SessionAuthority
 
 
 class FakeController:
@@ -41,6 +41,7 @@ class SecuredApiIntegrationTests(unittest.TestCase):
             self.controller,
             allowed_origins={"https://example.test"},
             session_authority=SessionAuthority(secret=b"integration-test-secret"),
+            admission_gate=JobAdmissionGate(cooldown_seconds=0),
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -91,6 +92,35 @@ class SecuredApiIntegrationTests(unittest.TestCase):
                 self.request("/api/v1/jobs", method="POST", token=token, body=body)
             self.assertEqual(caught.exception.code, 400)
             caught.exception.close()
+
+    def test_rate_limit_returns_429_and_retry_after(self):
+        handler = handler_factory(
+            Path(self.temporary.name) / "site",
+            Path(self.temporary.name) / "evidence.jsonl",
+            Path(self.temporary.name),
+            self.controller,
+            allowed_origins={"https://example.test"},
+            session_authority=SessionAuthority(secret=b"integration-test-secret"),
+            admission_gate=JobAdmissionGate(cooldown_seconds=120),
+        )
+        second_server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        second_thread = threading.Thread(target=second_server.serve_forever, daemon=True)
+        second_thread.start()
+        original_base = self.base
+        self.base = f"http://127.0.0.1:{second_server.server_port}"
+        try:
+            token = self.token()
+            self.request("/api/v1/jobs", method="POST", token=token, body={"scenario_id": "standard-payment"}).close()
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.request("/api/v1/jobs", method="POST", token=token, body={"scenario_id": "standard-payment"})
+            self.assertEqual(caught.exception.code, 429)
+            self.assertEqual(caught.exception.headers["Retry-After"], "120")
+            caught.exception.close()
+        finally:
+            self.base = original_base
+            second_server.shutdown()
+            second_server.server_close()
+            second_thread.join(timeout=2)
 
 
 if __name__ == "__main__":

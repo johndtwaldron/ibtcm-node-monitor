@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-08-04 — Safe-off Fly runner package
+
+### Changed
+
+- Added environment-backed session signing, per-client cooldowns, bounded artifacts, hard job deadlines, output cleanup and sanitised public failures.
+- Added a multi-architecture Docker image using checksum-verified official Bitcoin Core 30.2, Python 3.12, GnuCOBOL, `tini` and a non-root application user.
+- Added a Fly entrypoint, single-Machine/single-volume London configuration and health check.
+- Added a manual-only GitHub Actions workflow which tests before deploying through Fly's remote builder.
+- Added dependency-free deployment configuration QA and documented the remaining account/deployment boundary.
+
+### Decision
+
+The package is intentionally safe-off. `IBTCM_PUBLIC_DEMO_ENABLED=false` and the Pages API URL remains blank. A deployment therefore cannot accept jobs until direct Fly health, secret, origin, rate-limit and failure-path tests pass and John explicitly approves enablement.
+
+Real IBM MQ is not included in the hosted image. The hosted demonstration retains the labelled MQ-compatible contract until an appropriately licensed service is available.
+
+### Verification
+
+- Static Fly/Docker configuration validation passes and confirms safe-off state.
+- Passed all 38 automated Python/API/GnuCOBOL tests, JavaScript and Python syntax checks, shell syntax validation, deployment configuration checks and Git whitespace checks.
+- A container image build remains intentionally unverified because Docker/Podman is not installed on this Mac; Fly's remote builder is the planned first image build after account authentication.
+- No Fly app, Machine, volume, IP address or billable resource was created by this change.
+
 ## 2026-08-04 — Fly deployment walkthrough preserved
 
 ### Changed

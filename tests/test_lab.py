@@ -71,6 +71,13 @@ class LabArtifactTests(unittest.TestCase):
         self.assertFalse(started)
         self.assertEqual(snapshot["error"], "unknown scenario_id")
 
+    def test_deadline_check_rejects_expired_job(self):
+        with tempfile.TemporaryDirectory() as directory:
+            controller = LabJobController(LabPaths(Path(directory)), object(), job_timeout_seconds=1)
+            controller._deadline = 0
+            with self.assertRaises(TimeoutError):
+                controller.check_deadline()
+
     def test_job_controller_is_ready_without_running_the_job(self):
         with tempfile.TemporaryDirectory() as directory:
             controller = LabJobController(LabPaths(Path(directory)), object())

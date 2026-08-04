@@ -91,7 +91,16 @@ The orange-on-jet-black dashboard has two explicitly different execution modes:
 
 The **z/OS-style view** is now an interactive 24×80 3270-style display with menu, SDSF-like live status, design-target JCL, COBOL control and transaction-fact panels. It renders the same job snapshot and transaction facts as the modern interface. It is explicitly a browser simulation, not an emulator session or evidence of z/OS execution.
 
-GitHub Pages can call a real remote runner without this Mac remaining online. The recommended first target is a Docker-capable Render web service with persistent storage; Fly.io is a strong alternative. See [the hosted runner design](docs/hosted-runner.md) and [the API security boundary](docs/api-security.md). Provisioning remains a separate account/cost decision and has not been performed yet.
+GitHub Pages can call a real remote runner without this Mac remaining online. Fly.io has been selected for the first hosted experiment because it can run the Docker workload with persistent storage. See [the hosted runner design](docs/hosted-runner.md) and [the API security boundary](docs/api-security.md). Provisioning remains a separate account/cost decision and has not been performed yet.
+
+The repository now includes Fly packaging but remains deliberately safe-off:
+
+```bash
+make deployment-check
+make container-build  # requires a Docker-compatible runtime
+```
+
+`fly.toml` keeps public job execution disabled, and `site/config.js` still contains no remote API URL. The Docker image verifies the official Bitcoin Core 30.2 archive checksum, supports AMD64/ARM64 builds, runs application code as a non-root user and requires an environment-backed session secret in public mode. The Fly workflow is manual-only until the first deployment is reviewed.
 
 Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 

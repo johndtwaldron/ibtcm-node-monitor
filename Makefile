@@ -1,4 +1,4 @@
-.PHONY: test demo serve cobol lab clean
+.PHONY: test demo serve cobol lab deployment-check container-build clean
 
 test:
 	PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -17,6 +17,12 @@ cobol:
 
 lab:
 	PYTHONPATH=src python3 -m ibtcm.lab
+
+deployment-check:
+	python3 scripts/check-deployment-config.py
+
+container-build:
+	docker build --tag ibtcm-node-monitor:local .
 
 clean:
 	rm -rf build

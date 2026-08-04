@@ -11,7 +11,9 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -30,6 +32,16 @@ class SessionAuthority:
 
     ttl_seconds: int = 900
     secret: bytes = field(default_factory=lambda: secrets.token_bytes(32))
+
+    @classmethod
+    def from_environment(cls, ttl_seconds: int = 900) -> "SessionAuthority":
+        configured = os.getenv("IBTCM_SESSION_SECRET")
+        if configured is None:
+            return cls(ttl_seconds=ttl_seconds)
+        secret = configured.encode("utf-8")
+        if len(secret) < 32:
+            raise ValueError("IBTCM_SESSION_SECRET must contain at least 32 UTF-8 bytes")
+        return cls(ttl_seconds=ttl_seconds, secret=secret)
 
     def issue(self, now: int | None = None) -> dict:
         issued_at = int(time.time() if now is None else now)
@@ -56,3 +68,30 @@ class SessionAuthority:
             return payload["scope"] == "job:start" and payload["iat"] <= current <= payload["exp"]
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             return False
+
+
+@dataclass
+class JobAdmissionGate:
+    """Small in-memory per-client cooldown in addition to the global job lock."""
+
+    cooldown_seconds: int = 120
+    max_clients: int = 2048
+    _accepted_at: dict[str, float] = field(default_factory=dict, init=False, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+
+    def retry_after(self, client_id: str, now: float | None = None) -> int:
+        current = time.monotonic() if now is None else now
+        with self._lock:
+            accepted = self._accepted_at.get(client_id)
+            if accepted is None:
+                return 0
+            remaining = self.cooldown_seconds - (current - accepted)
+            return max(0, int(remaining + 0.999))
+
+    def record(self, client_id: str, now: float | None = None) -> None:
+        current = time.monotonic() if now is None else now
+        with self._lock:
+            if len(self._accepted_at) >= self.max_clients:
+                oldest = min(self._accepted_at, key=self._accepted_at.get)
+                del self._accepted_at[oldest]
+            self._accepted_at[client_id] = current

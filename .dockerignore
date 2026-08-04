@@ -1,0 +1,12 @@
+.git
+.github
+.venv
+build
+__pycache__
+*.py[cod]
+.DS_Store
+tests
+docs
+api
+compose.yaml
+fly.toml

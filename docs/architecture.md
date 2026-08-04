@@ -32,6 +32,8 @@ These are architectural seams, not claims that this repository currently runs on
 
 GitHub Pages is always static, but it can call the same API on an isolated HTTPS container runner. The runner—not Pages—can host Python, private Bitcoin Core regtest and GnuCOBOL. If no runner is configured, Pages uses a clearly labelled scripted showcase. Locally, the same files are served beside the live API. The API accepts no commands, paths, RPC methods, transaction amounts or JCL from the browser. See [api-security.md](api-security.md) and [hosted-runner.md](hosted-runner.md).
 
+The Fly package uses one Machine and one volume in `lhr`. The process starts Bitcoin Core as a private subprocess and exposes only the Python HTTP port through Fly's proxy. A checksum-pinned official Bitcoin Core binary and GnuCOBOL are installed in the image. The entrypoint prepares the mounted volume as root, then drops to the unprivileged `ibtcm` user before starting application code.
+
 ## Node decentralization
 
 IBTCM observes a bank's own standard Bitcoin Core node. It neither supplies consensus data nor creates a privileged network node. Home users, companies, and institutions continue operating independent nodes. More diverse operators can reduce reliance on third-party data providers, although reachable node count alone is not a complete decentralization metric.

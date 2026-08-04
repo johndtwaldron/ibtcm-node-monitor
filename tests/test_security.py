@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import patch
 
-from ibtcm.security import SessionAuthority
+from ibtcm.security import JobAdmissionGate, SessionAuthority
 
 
 class SessionAuthorityTests(unittest.TestCase):
@@ -22,6 +23,31 @@ class SessionAuthorityTests(unittest.TestCase):
 
     def test_missing_token_is_rejected(self):
         self.assertFalse(self.authority.verify(None))
+
+    def test_environment_secret_survives_authority_recreation(self):
+        with patch.dict("os.environ", {"IBTCM_SESSION_SECRET": "s" * 32}):
+            issued = SessionAuthority.from_environment().issue(now=100)
+            recreated = SessionAuthority.from_environment()
+        self.assertTrue(recreated.verify(issued["token"], now=101))
+
+    def test_short_environment_secret_is_rejected(self):
+        with patch.dict("os.environ", {"IBTCM_SESSION_SECRET": "too-short"}):
+            with self.assertRaises(ValueError):
+                SessionAuthority.from_environment()
+
+
+class JobAdmissionGateTests(unittest.TestCase):
+    def test_acceptance_activates_client_cooldown(self):
+        gate = JobAdmissionGate(cooldown_seconds=120)
+        self.assertEqual(gate.retry_after("client", now=10), 0)
+        gate.record("client", now=10)
+        self.assertEqual(gate.retry_after("client", now=11), 119)
+        self.assertEqual(gate.retry_after("other", now=11), 0)
+
+    def test_cooldown_expires(self):
+        gate = JobAdmissionGate(cooldown_seconds=5)
+        gate.record("client", now=10)
+        self.assertEqual(gate.retry_after("client", now=15), 0)
 
 
 if __name__ == "__main__":

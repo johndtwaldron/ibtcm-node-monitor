@@ -26,9 +26,11 @@ Render can run Docker-based web services with a public HTTPS URL and attach a pe
 
 ## What is not yet being claimed
 
-This repository is being made deployment-ready, but no paid hosted service is provisioned by this change. Creating one requires John's provider account, a cost/usage decision, secrets configuration and an abuse limit.
+The repository now contains a checksum-pinned, multi-architecture `Dockerfile`, a non-root runtime entrypoint, a safe-off `fly.toml`, a manually triggered deployment workflow and static configuration checks. No paid hosted service is provisioned by these files alone.
 
 The public runner must be ephemeral or periodically reset, run only regtest, expose no Bitcoin RPC port, execute one scenario at a time, impose request and runtime limits, sanitize artifacts and retain no user-supplied executable content.
+
+The current package enforces one concurrent job, a per-client cooldown, a hard job deadline, expiring capabilities, exact-origin CORS, bounded artifact downloads and sanitised public errors. Automatic blockchain reset remains a later operational task; the regtest chain is intentionally persisted on a single volume.
 
 ## IBM MQ boundary
 
@@ -39,3 +41,5 @@ The hosted runner should initially use the same versioned message contract throu
 ## Frontend switch
 
 `site/config.js` leaves `window.IBTCM_API_BASE` blank for same-origin local mode. A Pages deployment can set it to the runner's HTTPS origin. If the backend is absent, the page continues to fall back to the clearly labelled scripted showcase.
+
+The Pages URL remains blank until the deployed runner passes direct tests. The Fly configuration also keeps `IBTCM_PUBLIC_DEMO_ENABLED=false`; deployment and public enablement are separate decisions.

@@ -1,16 +1,20 @@
 import argparse
 import json
 import os
+import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
+import traceback
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable
 
-from .api import handler_factory
+from .api import env_bool, handler_factory
+from .security import JobAdmissionGate, SessionAuthority
 from .evidence import operator_message
 from .report import build_report
 from .rpc import BitcoinRpc
@@ -394,6 +398,7 @@ def build_lab(
     transaction: dict,
     progress: ProgressCallback | None = None,
     scenario_id: str = "standard-payment",
+    check_deadline: Callable[[], None] | None = None,
 ) -> dict:
     paths.root.mkdir(parents=True, exist_ok=True)
     evidence_records: list[dict] = []
@@ -402,6 +407,8 @@ def build_lab(
         progress("VALIDATOR", "RUNNING", f"Verifying blocks 0 through {tip}")
     previous_hash = None
     for height in range(0, tip + 1):
+        if check_deadline:
+            check_deadline()
         block_hash = rpc.call("getblockhash", [height])
         block = rpc.call("getblock", [block_hash, 2])
         evidence = verify_block(block, previous_hash)
@@ -619,11 +626,20 @@ class LabJobController:
     paths, JCL, RPC methods, amounts, or other executable input.
     """
 
-    def __init__(self, paths: LabPaths, regtest: LocalRegtest):
+    def __init__(
+        self,
+        paths: LabPaths,
+        regtest: LocalRegtest,
+        *,
+        job_timeout_seconds: int = 60,
+        public_mode: bool = False,
+    ):
         self.paths = paths
         self.regtest = regtest
+        self.job_timeout_seconds = job_timeout_seconds
+        self.public_mode = public_mode
         paths.root.mkdir(parents=True, exist_ok=True)
-        for generated in (
+        self._generated = (
             paths.evidence,
             paths.events,
             paths.mq_events,
@@ -640,14 +656,28 @@ class LabJobController:
             paths.policy_report,
             paths.negative_lifecycle,
             paths.negative_report,
-        ):
-            generated.unlink(missing_ok=True)
+        )
+        self._clean_outputs()
         self._lock = threading.Lock()
         self._status = "READY"
         self._events: list[dict] = [event("BITCOIN_CORE", "READY", "Private regtest node is ready; job not submitted")]
         self._run_number = 0
         self._scenario_id: str | None = None
         self._error: str | None = None
+        self._deadline: float | None = None
+
+    def _clean_outputs(self) -> None:
+        for generated in self._generated:
+            generated.unlink(missing_ok=True)
+        shutil.rmtree(self.paths.root / "negative-control", ignore_errors=True)
+
+    def check_deadline(self) -> None:
+        if self._deadline is not None and time.monotonic() > self._deadline:
+            raise TimeoutError(f"bounded demonstration exceeded {self.job_timeout_seconds} seconds")
+
+    def progress(self, stage: str, status: str, message: str) -> None:
+        self.check_deadline()
+        self.emit(stage, status, message)
 
     def emit(self, stage: str, status: str, message: str) -> None:
         with self._lock:
@@ -678,8 +708,10 @@ class LabJobController:
             if self._status == "RUNNING":
                 return False, self.snapshot_unlocked()
             self._run_number += 1
+            self._clean_outputs()
             self._status = "RUNNING"
             self._scenario_id = scenario_id
+            self._deadline = time.monotonic() + self.job_timeout_seconds
             self._error = None
             self._events = [event("JOB", "SUBMITTED", f"IBTCM01 run {self._run_number} submitted", scenario_id=scenario_id)]
             snapshot = self.snapshot_unlocked()
@@ -701,17 +733,39 @@ class LabJobController:
         try:
             self.emit("BITCOIN_CORE", "RUNNING", "Preparing treasury and beneficiary wallets")
             treasury, beneficiary = self.regtest.ensure_wallets_and_funds()
-            transaction = self.regtest.execute_transaction(treasury, beneficiary, self.emit)
+            self.check_deadline()
+            transaction = self.regtest.execute_transaction(treasury, beneficiary, self.progress)
+            self.check_deadline()
             tip = self.regtest.rpc.call("getblockcount")
-            state = build_lab(self.paths, self.regtest.rpc, tip, transaction, self.emit, self._scenario_id or "standard-payment")
+            state = build_lab(
+                self.paths,
+                self.regtest.rpc,
+                tip,
+                transaction,
+                self.progress,
+                self._scenario_id or "standard-payment",
+                self.check_deadline,
+            )
+            self.check_deadline()
             self.emit("JOB", "COMPLETE", f"IBTCM01 completed at verified tip {state['bitcoin_core']['tip']}")
             with self._lock:
                 self._status = "COMPLETE"
         except Exception as exc:
-            self.emit("JOB", "FAILED", str(exc))
+            error_id = secrets.token_hex(4)
+            if self.public_mode:
+                traceback.print_exc(file=sys.stderr)
+            if isinstance(exc, TimeoutError):
+                public_error = "bounded demonstration timed out"
+            elif self.public_mode:
+                public_error = f"demonstration failed; reference {error_id}"
+            else:
+                public_error = str(exc)
+            self.emit("JOB", "FAILED", public_error)
             with self._lock:
                 self._status = "FAILED"
-                self._error = str(exc)
+                self._error = public_error
+        finally:
+            self._deadline = None
 
 
 def main() -> None:
@@ -724,11 +778,17 @@ def main() -> None:
     args = parser.parse_args()
     paths = LabPaths(args.lab_dir)
     regtest = LocalRegtest(paths)
+    public_mode = env_bool("IBTCM_PUBLIC_MODE")
     print("IBTCM1000I STARTING PRIVATE BITCOIN CORE REGTEST")
     regtest.start()
     try:
         regtest.ensure_wallets_and_funds()
-        controller = LabJobController(paths, regtest)
+        controller = LabJobController(
+            paths,
+            regtest,
+            job_timeout_seconds=int(os.getenv("IBTCM_JOB_TIMEOUT_SECONDS", "60")),
+            public_mode=public_mode,
+        )
         print("IBTCM1001I NODE=READY JOB=WAITING_FOR_OPERATOR")
         from http.server import ThreadingHTTPServer
 
@@ -736,7 +796,22 @@ def main() -> None:
         origins.update(filter(None, os.getenv("IBTCM_ALLOWED_ORIGINS", "").split(",")))
         server = ThreadingHTTPServer(
             (args.host, args.port),
-            handler_factory(args.site, paths.evidence, paths.root, controller, allowed_origins=origins),
+            handler_factory(
+                args.site,
+                paths.evidence,
+                paths.root,
+                controller,
+                allowed_origins=origins,
+                session_authority=SessionAuthority.from_environment(
+                    ttl_seconds=int(os.getenv("IBTCM_SESSION_TTL_SECONDS", "900"))
+                ),
+                admission_gate=JobAdmissionGate(
+                    cooldown_seconds=int(os.getenv("IBTCM_JOB_COOLDOWN_SECONDS", "5"))
+                ),
+                public_demo_enabled=env_bool("IBTCM_PUBLIC_DEMO_ENABLED", True),
+                trust_proxy=env_bool("IBTCM_TRUST_PROXY"),
+                max_artifact_bytes=int(os.getenv("IBTCM_MAX_ARTIFACT_BYTES", "1000000")),
+            ),
         )
         print(f"IBTCM1002I DASHBOARD=http://{args.host}:{args.port} ACTION=PRESS_RUN CTRL_C=STOP")
         try:

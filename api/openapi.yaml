@@ -41,6 +41,8 @@ paths:
         "401": {description: Capability missing, invalid or expired}
         "403": {description: Origin rejected}
         "409": {description: Another job is running}
+        "429": {description: Per-client demonstration cooldown is active}
+        "503": {description: Public job execution is administratively disabled}
   /api/v1/job:
     get:
       summary: Read current job progress

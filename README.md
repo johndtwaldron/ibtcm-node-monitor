@@ -93,14 +93,14 @@ The **z/OS-style view** is now an interactive 24×80 3270-style display with men
 
 GitHub Pages can call a real remote runner without this Mac remaining online. The safe-off runner is deployed at `https://ibtcm-demo-jdw.fly.dev` using one London Fly Machine and an encrypted 1 GB persistent volume. See [the hosted runner design](docs/hosted-runner.md) and [the API security boundary](docs/api-security.md).
 
-The repository now includes Fly packaging but remains deliberately safe-off:
+The repository includes Fly packaging for a bounded public demonstration:
 
 ```bash
 make deployment-check
 make container-build  # requires a Docker-compatible runtime
 ```
 
-`fly.toml` keeps public job execution disabled while `site/config.js` points the Pages frontend at the deployed runner. The Docker image verifies the official Bitcoin Core 30.2 archive checksum, supports AMD64/ARM64 builds, runs application code as a non-root user and requires an environment-backed session secret in public mode. The Fly workflow remains manual-only.
+`fly.toml` enables only the fixed public scenario runner while `site/config.js` points the Pages frontend at the deployed backend. Admission remains restricted by exact origin, short-lived signed capability, scenario allowlist, per-client cooldown, single-job execution, deadline and artifact limits. The Docker image verifies the official Bitcoin Core 30.2 archive checksum, supports AMD64/ARM64 builds, runs application code as a non-root user and requires an environment-backed session secret. The Fly workflow remains manual-only.
 
 Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 

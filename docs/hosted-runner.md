@@ -26,7 +26,7 @@ Render can run Docker-based web services with a public HTTPS URL and attach a pe
 
 ## What is not yet being claimed
 
-The repository contains a checksum-pinned, multi-architecture `Dockerfile`, a non-root runtime entrypoint, a safe-off `fly.toml`, a manually triggered deployment workflow and static configuration checks. The first safe-off instance is deployed at `https://ibtcm-demo-jdw.fly.dev` on one London Machine with an encrypted 1 GB volume.
+The repository contains a checksum-pinned, multi-architecture `Dockerfile`, a non-root runtime entrypoint, a bounded-public `fly.toml`, a manually triggered deployment workflow and static configuration checks. The instance is deployed at `https://ibtcm-demo-jdw.fly.dev` on one London Machine with an encrypted 1 GB volume.
 
 The public runner must be ephemeral or periodically reset, run only regtest, expose no Bitcoin RPC port, execute one scenario at a time, impose request and runtime limits, sanitize artifacts and retain no user-supplied executable content.
 
@@ -42,4 +42,4 @@ The hosted runner should initially use the same versioned message contract throu
 
 `site/config.js` points `window.IBTCM_API_BASE` at the Fly runner's HTTPS origin. If the backend is absent, the page continues to fall back to the clearly labelled scripted showcase.
 
-The endpoint was connected only after the deployed runner passed direct health and safety-gate tests. The Fly configuration still keeps `IBTCM_PUBLIC_DEMO_ENABLED=false`; deployment, frontend discovery and public job enablement remain separate decisions.
+The endpoint was connected only after the deployed runner passed direct health and safety-gate tests. Public execution was then enabled separately with `IBTCM_PUBLIC_DEMO_ENABLED=true`; only fixed scenarios pass the capability, origin, cooldown, concurrency, deadline and artifact controls.

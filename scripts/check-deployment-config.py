@@ -13,7 +13,7 @@ def main() -> None:
     assert config["http_service"]["internal_port"] == 8080
     assert config["http_service"]["force_https"] is True
     assert config["http_service"]["min_machines_running"] == 1
-    assert config["env"]["IBTCM_PUBLIC_DEMO_ENABLED"] == "false"
+    assert config["env"]["IBTCM_PUBLIC_DEMO_ENABLED"] == "true"
     assert config["env"]["IBTCM_TRUST_PROXY"] == "true"
     assert config["mounts"][0]["destination"] == "/data"
     assert config["vm"][0]["memory"] == "1gb"
@@ -24,7 +24,7 @@ def main() -> None:
     assert 'window.IBTCM_API_BASE = "https://ibtcm-demo-jdw.fly.dev"' in (
         ROOT / "site" / "config.js"
     ).read_text(encoding="utf-8")
-    print("IBTCM deployment configuration: SAFE-OFF and structurally valid")
+    print("IBTCM deployment configuration: BOUNDED-PUBLIC and structurally valid")
 
 
 if __name__ == "__main__":

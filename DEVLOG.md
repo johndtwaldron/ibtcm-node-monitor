@@ -1,5 +1,20 @@
 # Development log
 
+## 2026-08-04 — Bounded public Fly runner activated
+
+### Changed
+
+- Enabled the hosted scenario runner with `IBTCM_PUBLIC_DEMO_ENABLED=true` after the safe-off health, origin and rejection-path checks passed.
+- Kept the existing server-owned scenario allowlist, short-lived signed capabilities, exact Pages origin, 120-second per-client cooldown, single-job controller, 60-second deadline and bounded artifacts.
+
+### Decision
+
+Public activation permits only the demonstrator's three fixed regtest scenarios. It does not expose arbitrary Bitcoin RPC, commands, transaction fields, filesystem paths, COBOL input or shell execution. Deterministic validation remains separate from narrative reporting.
+
+### Verification
+
+- Deployment and a live hosted standard-payment scenario are recorded after the public build and full lifecycle checks complete.
+
 ## 2026-08-04 — Safe-off Fly deployment connected to Pages
 
 ### Changed

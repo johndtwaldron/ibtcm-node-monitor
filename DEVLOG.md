@@ -13,7 +13,12 @@ Public activation permits only the demonstrator's three fixed regtest scenarios.
 
 ### Verification
 
-- Deployment and a live hosted standard-payment scenario are recorded after the public build and full lifecycle checks complete.
+- Passed all 38 automated Python/API/GnuCOBOL tests plus deployment configuration, JavaScript syntax, shell syntax and Git whitespace checks before activation.
+- Fly updated the existing London Machine successfully and its health check remained passing.
+- Submitted `standard-payment` from the exact GitHub Pages origin using a short-lived signed control token; run 1 completed in under four seconds with 17 job events.
+- Observed real regtest txid `0b5f8233756d6776ecd5146b380aef459e8e29494ab38c4056c7f707f058fc5b` through `CREATED -> BROADCAST -> MEMPOOL -> MINED -> CONFIRMED`.
+- Verified 1,000,000 sats, 141-sat fee, mined height 102, two confirmations, lifecycle COBOL `RC=0` and healthy deterministic evidence at tip 103.
+- Retrieved 12 bounded artifacts and verified the treasury report, GnuCOBOL transaction-control report and MQ-contract/SDSF-style outputs.
 
 ## 2026-08-04 — Safe-off Fly deployment connected to Pages
 

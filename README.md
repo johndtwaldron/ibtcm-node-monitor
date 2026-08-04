@@ -102,6 +102,8 @@ make container-build  # requires a Docker-compatible runtime
 
 `fly.toml` enables only the fixed public scenario runner while `site/config.js` points the Pages frontend at the deployed backend. Admission remains restricted by exact origin, short-lived signed capability, scenario allowlist, per-client cooldown, single-job execution, deadline and artifact limits. The Docker image verifies the official Bitcoin Core 30.2 archive checksum, supports AMD64/ARM64 builds, runs application code as a non-root user and requires an environment-backed session secret. The Fly workflow remains manual-only.
 
+The first hosted verification ran the standard treasury scenario end to end: a real regtest transaction progressed through `CREATED -> BROADCAST -> MEMPOOL -> MINED -> CONFIRMED`, both deterministic and GnuCOBOL lifecycle controls passed with `RC=0`, and the runner produced 12 bounded evidence/report artifacts. No real bitcoin or mainframe was involved.
+
 Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 
 REST endpoints:

@@ -34,7 +34,7 @@ paths:
               properties:
                 scenario_id:
                   type: string
-                  enum: [standard-payment, fee-policy-warning, lifecycle-negative-control]
+                  enum: [standard-payment, fee-policy-warning, lifecycle-negative-control, descriptor-policy-monitor]
       responses:
         "202": {description: Job accepted}
         "400": {description: Request or scenario rejected}

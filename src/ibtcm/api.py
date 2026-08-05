@@ -77,6 +77,9 @@ def handler_factory(
         "cobol-policy-report": ("cobol-policy-report.txt", "text/plain"),
         "cobol-tx-negative": ("cobol-tx-negative.dat", "text/plain"),
         "cobol-tx-negative-report": ("cobol-tx-negative-report.txt", "text/plain"),
+        "descriptor-policy": ("descriptor-policy.json", "application/json"),
+        "cobol-descriptor-policy": ("cobol-descriptor-policy.dat", "text/plain"),
+        "cobol-descriptor-policy-report": ("cobol-descriptor-policy-report.txt", "text/plain"),
     }
 
     class ApiHandler(SimpleHTTPRequestHandler):

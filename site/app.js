@@ -13,13 +13,16 @@ let animating = false;
 let controlToken = null;
 let activeScenario = "standard-payment";
 let terminalPanel = "MENU";
+let terminalReturnPanel = "MENU";
+let terminalMessage = "ENTER OPTION OR COMMAND";
 let lastTransaction = null;
 let lastJob = { status: "READY", run_number: 0, scenario_id: null };
 
 const fallbackScenarios = [
   { id: "standard-payment", title: "Standard treasury payment", expected: "PASS" },
   { id: "fee-policy-warning", title: "Fee policy warning", expected: "WARNING" },
-  { id: "lifecycle-negative-control", title: "Lifecycle negative control", expected: "EXPECTED_REJECTION" }
+  { id: "lifecycle-negative-control", title: "Lifecycle negative control", expected: "EXPECTED_REJECTION" },
+  { id: "descriptor-policy-monitor", title: "Watch-only Miniscript policy", expected: "PASS" }
 ];
 
 const showcaseEvents = [
@@ -36,6 +39,7 @@ const showcaseEvents = [
   ["MQ_ADAPTER", "SIMULATED", "MQ-contract lifecycle events written"],
   ["JES_SDSF", "SIMULATED", "Operator spool output generated"],
   ["COBOL_CONTROL", "PASSED", "GnuCOBOL reconciliation returned RC=0"],
+  ["POLICY_MONITOR", "REGISTERED", "Watch-only descriptor policy registered"],
   ["REPORT", "COMPLETE", "Treasury and integrity reports generated"],
   ["JOB", "COMPLETE", "IBTCM01 scripted showcase complete"]
 ].map(([stage, status, message], index) => ({ stage, status, message, ts: new Date(Date.now() + index * 1000).toISOString() }));
@@ -94,11 +98,17 @@ function screen(lines) {
 function renderTerminal() {
   const scenario = fallbackScenarios.find((item) => item.id === (lastJob.scenario_id || activeScenario));
   const heading = `IBTCM ${terminalPanel}  JOB=IBTCM01  STATUS=${lastJob.status || "READY"}`;
+  const footer = `${fit(terminalMessage, 50)} PF3=BACK PF12=MENU`;
+  if (terminalPanel === "STATUS") {
+    screen([heading, "IBTCM SUBSYSTEM STATUS", "", `BITCOIN CORE . : ${byId("status").textContent}`, `VERIFIED TIP . : ${byId("tip").textContent}`, `EVIDENCE RECS  : ${byId("records").textContent}`, `JOB STATUS . . : ${lastJob.status || "READY"}`, `RUN NUMBER . . : ${lastJob.run_number || 0}`, "", "This panel maps to an operator status display.", "It is driven by the same REST facts as the modern console.", "", footer]);
+    return;
+  }
   if (terminalPanel === "SDSF") {
-    const rows = visibleEvents.slice(-15).map((item, index) =>
-      `${String(index + 1).padStart(2, "0")} ${fit(item.stage, 18)} ${fit(item.status, 18)} ${fit(item.message, 36)}`
-    );
-    screen([heading, "SDSF STATUS DISPLAY  ALL CLASSES", "NP JOBNAME  STEP/AREA           STATUS             MESSAGE", "-- -------- ------------------ ------------------ --------------------", ...rows, "", "PF3=MENU PF5=JCL PF6=COBOL PF7=TX"]);
+    screen([heading, "SDSF STATUS DISPLAY  ALL CLASSES", "COMMAND INPUT ===> ST", "", "NP JOBNAME  JobID     Owner    Prty Queue      C Pos", "-- -------- --------- -------- ---- ---------- - ---", `   IBTCM01  JOB00001  IBTCM       1 ${fit(lastJob.status || "READY", 10)} A`, "", "Type S IBTCM01 to open job output.", "", footer]);
+    return;
+  }
+  if (terminalPanel === "JOB") {
+    screen([heading, "SDSF JOB DATA SET DISPLAY - IBTCM01 JOB00001", "COMMAND INPUT ===>", "", "NP  DDNAME    StepName  ProcStep  DSID  Bytes", "--  --------  --------  --------  ----  --------", "    JESMSGLG  JES2                    2      2048", "    JESJCL    JES2                    3      3072", "    JESYSMSG  JES2                    4      2048", "    TXRPT     TXCTL                   5      1024", "    POLRPT    POLICY                  6      1024", "    MQRPT     MQPUB                   7      4096", "", "Type S JESMSGLG, S JESJCL, S TXRPT, S POLRPT or S MQRPT.", "", footer]);
     return;
   }
   if (terminalPanel === "JCL") {
@@ -106,7 +116,7 @@ function renderTerminal() {
     return;
   }
   if (terminalPanel === "COBOL") {
-    const scenarioLine = scenario?.id === "fee-policy-warning" ? "IBTCMPOL EXPECTED RC=0004 POLICY WARNING" : scenario?.id === "lifecycle-negative-control" ? "IBTCMTXL NEGATIVE COPY EXPECTED RC=0008" : "IBTCMTXL EXPECTED RC=0000";
+    const scenarioLine = scenario?.id === "fee-policy-warning" ? "IBTCMPOL EXPECTED RC=0004 POLICY WARNING" : scenario?.id === "lifecycle-negative-control" ? "IBTCMTXL NEGATIVE COPY EXPECTED RC=0008" : scenario?.id === "descriptor-policy-monitor" ? "IBTCMDPL WATCH-ONLY POLICY EXPECTED RC=0000" : "IBTCMTXL EXPECTED RC=0000";
     screen([heading, "VIEW       IBTCM.COBOL(CONTROLS)", "000100 IDENTIFICATION DIVISION.", "000200 PROGRAM-ID. IBTCMTXL.", "000300* FIXED-WIDTH TRANSACTION LIFECYCLE CONTROL", "000400 EVALUATE TX-SEQUENCE", "000500   WHEN 1 EXPECT CREATED", "000600   WHEN 2 EXPECT BROADCAST", "000700   WHEN 3 EXPECT MEMPOOL", "000800   WHEN 4 EXPECT MINED", "000900   WHEN 5 EXPECT CONFIRMED", "001000 END-EVALUATE", "", scenarioLine, "CONSENSUS VALIDATION REMAINS IN DETERMINISTIC PYTHON", "COBOL PERFORMS ENTERPRISE RECONCILIATION / POLICY CONTROL", "", "PF3=MENU PF4=SDSF PF5=JCL PF7=TX"]);
     return;
   }
@@ -115,7 +125,22 @@ function renderTerminal() {
     screen([heading, "IBTCM TRANSACTION FACTS", `SCENARIO . . : ${scenario?.title || activeScenario}`, `TXID . . . . : ${lastTransaction?.txid || "NOT YET CREATED"}`, `AMOUNT SATS  : ${final?.amount_sats ?? "-"}`, `FEE SATS . . : ${final?.fee_sats ?? "-"}`, `BLOCK HEIGHT : ${final?.block_height ?? "-"}`, `CONFIRMATIONS: ${final?.confirmations ?? "-"}`, `LIFECYCLE . .: ${lastTransaction?.lifecycle?.map((item) => item.state).join(" > ") || "WAITING"}`, `COBOL RC  . .: ${lastTransaction?.cobol_control?.return_code ?? "-"}`, `SCENARIO RC .: ${lastTransaction?.scenario_control?.return_code ?? "-"}`, "", "SOURCE: BITCOIN CORE REGTEST RPC", "FACTS SHARED WITH MODERN WEB VIEW AND GENERATED REPORT", "", "PF3=MENU PF4=SDSF PF5=JCL PF6=COBOL"]);
     return;
   }
-  screen([heading, "", "                 IBTCM BITCOIN NODE CONTROL SUBSYSTEM", "", " OPTION  DESCRIPTION", " ------  ------------------------------------------------------------", "   1     NODE AND JOB STATUS", "   2     SDSF-LIKE LIVE JOB OUTPUT", "   3     JCL DESIGN-TARGET MEMBER", "   4     COBOL CONTROL SOURCE / RETURN CODES", "   5     TRANSACTION FACTS", "", ` SCENARIO: ${scenario?.title || activeScenario}`, ` EXPECTED: ${scenario?.expected || "PASS"}`, "", " ENTER OPTION 1-5 OR SUBMIT", "", " This is an honest 3270-style display, not a terminal emulator session.", " The same live API facts drive this panel and the modern interface.", "", "PF3=MENU PF4=SDSF PF5=JCL PF6=COBOL PF7=TX"]);
+  if (terminalPanel === "MQ") {
+    const mqEvents = visibleEvents.filter((item) => ["MQ_ADAPTER", "POLICY_MONITOR", "TX_LIFECYCLE"].includes(item.stage)).slice(-13);
+    screen([heading, "IBTCM MQ CONTRACT MONITOR - NO QUEUE MANAGER", "EVENT TYPE / STAGE       STATUS       MESSAGE", "------------------------ ------------ --------------------------------", ...mqEvents.map((item) => `${fit(item.stage, 24)} ${fit(item.status, 12)} ${fit(item.message, 40)}`), "", footer]);
+    return;
+  }
+  if (terminalPanel === "POLICY") {
+    const policy = lastTransaction?.descriptor_policy;
+    screen([heading, "IBTCM WATCH-ONLY WALLET POLICY DISPLAY", "", `POLICY NAME . . : ${policy?.policy_id || "NOT REGISTERED"}`, `POLICY HASH . . : ${policy?.policy_hash || "-"}`, `DESCRIPTOR CKSM : ${policy?.descriptor_checksum || "-"}`, `WATCH ONLY . .  : ${policy ? (policy.watch_only ? "YES" : "NO") : "-"}`, `HAS PRIVATE KEYS: ${policy ? (policy.has_private_keys ? "YES" : "NO") : "-"}`, `NORMAL PATH . . : ${policy?.normal_path || "-"}`, `RECOVERY PATH . : ${policy?.recovery_path || "-"}`, `TIMELOCK BLOCKS  : ${policy?.timelock_blocks ?? "-"}`, `COBOL RC . . .  : ${lastTransaction?.scenario_control?.return_code ?? "-"}`, "", "IBTCM MONITORS THIS POLICY; IT DOES NOT SIGN FOR IT.", "", footer]);
+    return;
+  }
+  if (terminalPanel === "REPORT") {
+    const final = lastTransaction?.lifecycle?.at(-1);
+    screen([heading, "IBTCM END-OF-RUN CONTROL REPORT", "", `SCENARIO . . . : ${scenario?.title || activeScenario}`, `TXID . . . . . : ${lastTransaction?.txid || "NOT YET CREATED"}`, `FINAL STATE  . : ${final?.state || "WAITING"}`, `CONFIRMATIONS  : ${final?.confirmations ?? "-"}`, `LIFECYCLE RC . : ${lastTransaction?.cobol_control?.return_code ?? "-"}`, `SCENARIO RC  . : ${lastTransaction?.scenario_control?.return_code ?? "-"}`, `POLICY ID  . . : ${lastTransaction?.descriptor_policy?.policy_id || "N/A"}`, "", "Use the artifact workbench for the complete generated report.", "", footer]);
+    return;
+  }
+  screen([heading, "", "                 IBTCM BITCOIN NODE CONTROL SUBSYSTEM", "", " OPTION  DESCRIPTION", " ------  ------------------------------------------------------------", "   1     NODE AND SUBSYSTEM STATUS", "   2     BITCOIN TRANSACTION MONITOR", "   3     MQ CONTRACT MONITOR", "   4     WALLET POLICY MONITOR", "   5     REPORTS AND EVIDENCE", "   6     SDSF JOB AND SPOOL DISPLAY", "", ` SCENARIO: ${scenario?.title || activeScenario}`, ` EXPECTED: ${scenario?.expected || "PASS"}`, "", " ENTER OPTION 1-6 OR SUBMIT", "", " SIMULATED 3270 PANEL MODEL - NOT A TN3270 OR z/OS SESSION", "", footer]);
 }
 
 function renderVisibleEvents() {
@@ -138,6 +163,8 @@ function applyProgress(item) {
   let stage = item.stage;
   if (stage === "COBOL_TX_CONTROL") stage = "COBOL_CONTROL";
   if (stage === "COBOL_POLICY" || stage === "COBOL_NEGATIVE") stage = "COBOL_CONTROL";
+  if (stage === "COBOL_DESCRIPTOR") stage = "COBOL_CONTROL";
+  if (stage === "POLICY_MONITOR") stage = "EVIDENCE";
   if (stage === "TREASURY_REPORT") stage = "REPORT";
   const card = document.querySelector(`[data-stage="${stage}"]`);
   if (card) {
@@ -307,16 +334,43 @@ async function initialize() {
   byId("run-job").addEventListener("click", startJob);
   byId("panel-submit").addEventListener("click", startJob);
   byId("scenario-select").addEventListener("change", () => { activeScenario = byId("scenario-select").value; renderTerminal(); });
-  const selectPanel = (panel) => { terminalPanel = panel; renderTerminal(); };
-  document.querySelectorAll("[data-pf]").forEach((button) => button.addEventListener("click", () => selectPanel(button.dataset.pf)));
+  const selectPanel = (panel, message = "ENTER OPTION OR COMMAND") => {
+    if (panel !== terminalPanel && panel !== "MENU") terminalReturnPanel = terminalPanel;
+    terminalPanel = panel;
+    terminalMessage = message;
+    renderTerminal();
+    byId("terminal-command").focus();
+  };
+  const handleAid = (aid) => {
+    const mapping = { PF4: "SDSF", PF5: "JCL", PF6: "COBOL", PF12: "MENU", CLEAR: "MENU" };
+    if (aid === "PF3") selectPanel(terminalReturnPanel || "MENU", "RETURNED");
+    else if (aid === "PF7" || aid === "PF8") selectPanel(terminalPanel, aid === "PF7" ? "SCROLLED BACKWARD" : "SCROLLED FORWARD");
+    else selectPanel(mapping[aid] || "MENU", `${aid} RECEIVED`);
+  };
+  document.querySelectorAll("[data-aid]").forEach((button) => button.addEventListener("click", () => handleAid(button.dataset.aid)));
   const submitTerminalCommand = () => {
     const command = byId("terminal-command").value.trim().toUpperCase();
     byId("terminal-command").value = "";
-    const panels = { "1": "MENU", "2": "SDSF", "3": "JCL", "4": "COBOL", "5": "TX", MENU: "MENU", SDSF: "SDSF", JCL: "JCL", COBOL: "COBOL", TX: "TX" };
-    if (command === "SUBMIT") startJob(); else selectPanel(panels[command] || "MENU");
+    const menuPanels = { "1": "STATUS", "2": "TX", "3": "MQ", "4": "POLICY", "5": "REPORT", "6": "SDSF" };
+    const namedPanels = { MENU: "MENU", STATUS: "STATUS", SDSF: "SDSF", ST: "SDSF", JCL: "JCL", COBOL: "COBOL", TX: "TX", MQ: "MQ", POLICY: "POLICY", REPORT: "REPORT" };
+    if (command === "SUBMIT" || command === "SUBMIT IBTCM01") startJob();
+    else if (terminalPanel === "SDSF" && command === "S IBTCM01") selectPanel("JOB", "JOB DATA SET LIST OPENED");
+    else if (terminalPanel === "JOB" && command.startsWith("S ")) {
+      const member = command.slice(2).trim();
+      const jobPanels = { JESMSGLG: "SDSF", JESJCL: "JCL", JESYSMSG: "SDSF", TXRPT: "TX", POLRPT: "POLICY", MQRPT: "MQ" };
+      selectPanel(jobPanels[member] || "JOB", jobPanels[member] ? `${member} OPENED` : `INVALID SELECTION ${member}`);
+    } else selectPanel(menuPanels[command] || namedPanels[command] || "MENU", menuPanels[command] || namedPanels[command] ? "COMMAND ACCEPTED" : `INVALID COMMAND ${command || "(BLANK)"}`);
   };
   byId("terminal-enter").addEventListener("click", submitTerminalCommand);
   byId("terminal-command").addEventListener("keydown", (event) => { if (event.key === "Enter") submitTerminalCommand(); });
+  document.addEventListener("keydown", (event) => {
+    if (!document.body.classList.contains("green-screen")) return;
+    const aids = { F3: "PF3", F4: "PF4", F5: "PF5", F6: "PF6", F7: "PF7", F8: "PF8", F12: "PF12", Escape: "CLEAR" };
+    if (aids[event.key]) {
+      event.preventDefault();
+      handleAid(aids[event.key]);
+    }
+  });
   byId("view-toggle").addEventListener("click", () => {
     document.body.classList.toggle("green-screen");
     byId("view-toggle").textContent = document.body.classList.contains("green-screen") ? "RETURN TO MODERN VIEW" : "OPEN z/OS-STYLE VIEW";

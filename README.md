@@ -23,7 +23,7 @@ This project does:
 - create structured evidence and operator-style console messages;
 - optionally publish evidence to a real IBM MQ developer queue manager;
 - produce a deterministic daily report, with a separate interface for future AI-assisted narrative;
-- define a bounded fixed-record interface that a COBOL demo can consume later.
+- run bounded GnuCOBOL controls over evidence, lifecycle, treasury-policy and watch-only descriptor-policy records.
 
 This project does **not**:
 
@@ -68,15 +68,16 @@ make lab
 
 Open `http://127.0.0.1:8080` after `make serve`. The local dashboard reads the generated evidence through `/api/v1/summary`. The demo uses a deterministic fixture and does not claim a live node was queried.
 
-For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, prepares the two lab wallets and serves the dashboard in a **ready** state. It does not run the transaction job automatically. Open the dashboard, choose one of three allowlisted scenarios and press **Run IBTCM01 locally**. Press `Ctrl-C` to stop the web server and private regtest node.
+For the live demonstration, use `make lab`. It starts a private Bitcoin Core regtest daemon on port `18444`, prepares the two lab wallets and serves the dashboard in a **ready** state. It does not run the transaction job automatically. Open the dashboard, choose one of four allowlisted scenarios and press **Run IBTCM01 locally**. Press `Ctrl-C` to stop the web server and private regtest node.
 
 Each run also constructs and signs a real raw regtest transaction from `ibtcm-treasury` to `ibtcm-beneficiary`, observes `CREATED → BROADCAST → MEMPOOL → MINED → CONFIRMED`, writes every transition to the simulated MQ contract, runs a strict GnuCOBOL sequence control and generates a treasury report. See [the transaction lifecycle specification](docs/transaction-lifecycle-spec.md).
 
-The current scenarios demonstrate three enterprise outcomes over real regtest facts:
+The current scenarios demonstrate four enterprise outcomes over real regtest facts:
 
 - **Standard treasury payment:** lifecycle and evidence controls pass with `RC=0`.
 - **Fee policy warning:** Bitcoin accepts and confirms the payment, while `IBTCMPOL` returns the expected treasury warning `RC=4`.
 - **Lifecycle negative control:** the real transaction remains valid, while an altered fixed-width copy is deliberately rejected by `IBTCMTXL` with `RC=8`.
+- **Watch-only Miniscript policy:** Bitcoin Core validates a solvable `wsh()` descriptor, the transaction funds its derived regtest address, IBTCM records the policy hash and detected UTXO, and `IBTCMDPL` reconciles that the monitor is watch-only and holds no policy private keys.
 
 The live lab requires the existing `bitcoind` and `cobc` executables but installs no packages when it runs. Its data stays under ignored `build/lab/` and can be removed with `make clean`.
 
@@ -89,7 +90,7 @@ The orange-on-jet-black dashboard has two explicitly different execution modes:
 - **Connected live mode:** the Run button calls a bounded local or hosted endpoint. A short-lived signed capability, exact-origin check and scenario allowlist protect submission. The browser cannot submit arbitrary commands, RPC methods, file paths, JCL or amounts.
 - **Fallback Pages mode:** if no backend is configured, the Run button animates a scripted, clearly labelled showcase. It exists to explain the architecture, not fabricate a live backend.
 
-The **z/OS-style view** is now an interactive 24×80 3270-style display with menu, SDSF-like live status, design-target JCL, COBOL control and transaction-fact panels. It renders the same job snapshot and transaction facts as the modern interface. It is explicitly a browser simulation, not an emulator session or evidence of z/OS execution.
+The **z/OS-style view** is an interactive 24×80 panel model with a command field, keyboard/clickable PF3–PF8 and PF12 AID mappings, Clear, primary-menu options, SDSF `ST`, `S IBTCM01` job drill-down, spool-member selections, JCL, COBOL, MQ, policy and transaction panels. It renders the same live facts as the modern interface. It is explicitly a browser simulation—not TN3270, an emulator connection or evidence of z/OS execution.
 
 GitHub Pages can call a real remote runner without this Mac remaining online. The safe-off runner is deployed at `https://ibtcm-demo-jdw.fly.dev` using one London Fly Machine and an encrypted 1 GB persistent volume. See [the hosted runner design](docs/hosted-runner.md) and [the API security boundary](docs/api-security.md).
 

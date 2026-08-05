@@ -8,9 +8,12 @@
 - **Messaging port:** stdout for the portable demo; optional real IBM MQ queue publisher.
 - **Presentation port:** deterministic Markdown report.
 - **Operator port:** read-only evidence resources plus one capability-protected, scenario-allowlisted job action; the browser cannot submit commands or job parameters.
+- **Policy-observation port:** Bitcoin Core-validated watch-only descriptors and policy hashes; no custody keys or signing authority.
 - **AI port:** optional narrative provider, explicitly non-authoritative.
 
 The domain core imports none of the RPC, MQ, database, or AI implementations. This makes Java parity and future platform adapters testable against the same evidence schema.
+
+The browser 3270 model implements panels, fields and AID/PF-key navigation over REST facts. It does not implement TN3270 data-stream negotiation. That separation permits a future real-host adapter without misrepresenting the current demonstration.
 
 ## Evidence schema v1
 

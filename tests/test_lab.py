@@ -4,7 +4,16 @@ import threading
 import unittest
 from pathlib import Path
 
-from ibtcm.lab import LabJobController, LabPaths, cobol_record, event, lifecycle_cobol_record, policy_cobol_record, write_jsonl
+from ibtcm.lab import (
+    LabJobController,
+    LabPaths,
+    cobol_record,
+    descriptor_policy_cobol_record,
+    event,
+    lifecycle_cobol_record,
+    policy_cobol_record,
+    write_jsonl,
+)
 
 
 class LabArtifactTests(unittest.TestCase):
@@ -63,6 +72,26 @@ class LabArtifactTests(unittest.TestCase):
         self.assertEqual(len(value), 160)
         self.assertEqual(value[:3], "001")
         self.assertEqual(value[115:131], "0000000000000100")
+
+    def test_descriptor_policy_record_is_exactly_256_characters(self):
+        value = descriptor_policy_cobol_record(
+            {
+                "policy_id": "TREASURY-RECOVERY-01",
+                "policy_hash": "ab" * 32,
+                "watch_only": True,
+                "solvable": True,
+                "has_private_keys": False,
+                "timelock_blocks": 10,
+            },
+            {
+                "txid": "cd" * 32,
+                "destination_vout": 1,
+                "lifecycle": [{"amount_sats": 1_000_000, "confirmations": 2}],
+            },
+        )
+        self.assertEqual(len(value), 256)
+        self.assertEqual(value[:35], "001TREASURY-RECOVERY-01            ")
+        self.assertEqual(value[189:198], "YYN000010")
 
     def test_unknown_scenario_is_rejected_without_starting_thread(self):
         with tempfile.TemporaryDirectory() as directory:

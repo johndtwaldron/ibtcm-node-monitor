@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import secrets
@@ -47,6 +48,12 @@ SCENARIOS = {
         "title": "Lifecycle negative control",
         "description": "A real valid payment is preserved, while an altered control copy proves COBOL rejects an out-of-order state.",
         "expected": "EXPECTED_REJECTION",
+    },
+    "descriptor-policy-monitor": {
+        "id": "descriptor-policy-monitor",
+        "title": "Watch-only Miniscript policy",
+        "description": "Funds a regtest Miniscript descriptor and reconciles its watch-only policy evidence without giving IBTCM signing authority.",
+        "expected": "PASS",
     },
 }
 
@@ -126,6 +133,18 @@ class LabPaths:
     @property
     def negative_report(self) -> Path:
         return self.root / "cobol-tx-negative-report.txt"
+
+    @property
+    def descriptor_policy(self) -> Path:
+        return self.root / "descriptor-policy.json"
+
+    @property
+    def descriptor_policy_record(self) -> Path:
+        return self.root / "cobol-descriptor-policy.dat"
+
+    @property
+    def descriptor_policy_report(self) -> Path:
+        return self.root / "cobol-descriptor-policy-report.txt"
 
 
 def write_jsonl(path: Path, records: list[dict]) -> None:
@@ -273,6 +292,36 @@ def run_negative_lifecycle_control(paths: LabPaths, lifecycle: list[dict]) -> di
     return result
 
 
+def descriptor_policy_cobol_record(policy: dict, transaction: dict) -> str:
+    final = transaction["lifecycle"][-1]
+    value = "".join(
+        [
+            "001",
+            str(policy["policy_id"])[:32].ljust(32),
+            str(policy["policy_hash"]).lower()[:64].ljust(64, "0"),
+            str(transaction["txid"]).lower()[:64].ljust(64, "0"),
+            f"{int(transaction['destination_vout']):04d}",
+            f"{int(final['amount_sats']):016d}",
+            f"{int(final['confirmations']):06d}",
+            "Y" if policy["watch_only"] else "N",
+            "Y" if policy["solvable"] else "N",
+            "Y" if policy["has_private_keys"] else "N",
+            f"{int(policy['timelock_blocks']):06d}",
+            " " * 58,
+        ]
+    )
+    if len(value) != 256:
+        raise ValueError(f"COBOL descriptor-policy record must be 256 characters, got {len(value)}")
+    return value
+
+
+def run_descriptor_policy_cobol_control(paths: LabPaths, policy: dict, transaction: dict) -> dict:
+    paths.descriptor_policy_record.write_text(
+        descriptor_policy_cobol_record(policy, transaction) + "\n", encoding="ascii"
+    )
+    return compile_and_run_cobol("IBTCMDPL.cob", "ibtcmdpl", paths.root)
+
+
 class LocalRegtest:
     def __init__(self, paths: LabPaths):
         self.paths = paths
@@ -332,9 +381,37 @@ class LocalRegtest:
             treasury.call("generatetoaddress", [101, address])
         return treasury, beneficiary
 
-    def execute_transaction(self, treasury: BitcoinRpc, beneficiary: BitcoinRpc, progress: ProgressCallback | None = None) -> dict:
+    def build_watch_policy(self, treasury: BitcoinRpc, recovery: BitcoinRpc) -> dict:
+        treasury_address = treasury.call("getnewaddress", ["ibtcm-policy-treasury", "bech32"])
+        recovery_address = recovery.call("getnewaddress", ["ibtcm-policy-recovery", "bech32"])
+        treasury_pubkey = treasury.call("getaddressinfo", [treasury_address])["pubkey"]
+        recovery_pubkey = recovery.call("getaddressinfo", [recovery_address])["pubkey"]
+        source = f"wsh(or_d(pk({treasury_pubkey}),and_v(v:pk({recovery_pubkey}),older(10))))"
+        info = self.rpc.call("getdescriptorinfo", [source])
+        destination = self.rpc.call("deriveaddresses", [info["descriptor"]])[0]
+        return {
+            "policy_id": "TREASURY-RECOVERY-01",
+            "policy_hash": hashlib.sha256(info["descriptor"].encode()).hexdigest(),
+            "descriptor": info["descriptor"],
+            "descriptor_checksum": info["checksum"],
+            "destination": destination,
+            "normal_path": "TREASURY_KEY",
+            "recovery_path": "RECOVERY_KEY_AFTER_10_BLOCKS",
+            "timelock_blocks": 10,
+            "watch_only": True,
+            "solvable": bool(info["issolvable"]),
+            "has_private_keys": bool(info["hasprivatekeys"]),
+        }
+
+    def execute_transaction(
+        self,
+        treasury: BitcoinRpc,
+        beneficiary: BitcoinRpc,
+        progress: ProgressCallback | None = None,
+        destination: str | None = None,
+    ) -> dict:
         observed: list[dict] = []
-        destination = beneficiary.call("getnewaddress", ["ibtcm-beneficiary", "bech32"])
+        destination = destination or beneficiary.call("getnewaddress", ["ibtcm-beneficiary", "bech32"])
         amount_btc = TRANSFER_SATS / 100_000_000
         raw = self.rpc.call("createrawtransaction", [[], [{destination: amount_btc}]])
         funded = treasury.call("fundrawtransaction", [raw])
@@ -343,6 +420,11 @@ class LocalRegtest:
             raise RuntimeError("treasury wallet did not completely sign the regtest transaction")
         decoded = self.rpc.call("decoderawtransaction", [signed["hex"]])
         txid = decoded["txid"]
+        destination_vout = next(
+            output["n"]
+            for output in decoded["vout"]
+            if output.get("scriptPubKey", {}).get("address") == destination
+        )
         fee_sats = round(float(funded["fee"]) * 100_000_000)
 
         def record(sequence: int, state: str, *, block_height: int = 0, confirmations: int = 0) -> None:
@@ -382,7 +464,7 @@ class LocalRegtest:
         if confirmations < 2:
             raise RuntimeError(f"expected at least two confirmations, got {confirmations}")
         record(5, "CONFIRMED", block_height=block_header["height"], confirmations=confirmations)
-        return {"txid": txid, "destination": destination, "lifecycle": observed}
+        return {"txid": txid, "destination": destination, "destination_vout": destination_vout, "lifecycle": observed}
 
     def stop(self) -> None:
         try:
@@ -442,6 +524,32 @@ def build_lab(
         }
         for record in transaction["lifecycle"]
     )
+    policy = transaction.get("descriptor_policy")
+    if policy:
+        mq_records.extend(
+            [
+                {
+                    "event_type": "IBTCM.POLICY.REGISTERED",
+                    "transport": "SIMULATED_MQ_CONTRACT",
+                    "payload": {
+                        "policy_id": policy["policy_id"],
+                        "policy_hash": policy["policy_hash"],
+                        "watch_only": policy["watch_only"],
+                        "has_private_keys": policy["has_private_keys"],
+                    },
+                },
+                {
+                    "event_type": "IBTCM.UTXO.DETECTED",
+                    "transport": "SIMULATED_MQ_CONTRACT",
+                    "payload": {
+                        "policy_id": policy["policy_id"],
+                        "txid": transaction["txid"],
+                        "vout": transaction["destination_vout"],
+                        "amount_sats": TRANSFER_SATS,
+                    },
+                },
+            ]
+        )
     write_jsonl(paths.mq_events, mq_records)
     events.append(event("MQ_ADAPTER", "SIMULATED", "MQ-compatible event contract written; no queue manager used", messages=len(mq_records)))
     if progress:
@@ -546,6 +654,31 @@ def build_lab(
             write_jsonl(paths.events, events)
             raise RuntimeError(f"negative-control scenario expected COBOL RC=8, got {scenario_control['return_code']}")
         scenario_control = {**scenario_control, "status": status}
+    elif scenario_id == "descriptor-policy-monitor":
+        policy = transaction["descriptor_policy"]
+        paths.descriptor_policy.write_text(json.dumps(policy, indent=2), encoding="utf-8")
+        scenario_control = run_descriptor_policy_cobol_control(paths, policy, transaction)
+        expected_pass = scenario_control["return_code"] == 0
+        status = "PASSED" if expected_pass else "UNEXPECTED_RESULT"
+        if progress:
+            progress("COBOL_DESCRIPTOR", status, f"Watch-only descriptor control RC={scenario_control['return_code']}")
+        events.extend(
+            [
+                event("POLICY_MONITOR", "REGISTERED", "Watch-only Miniscript descriptor registered", policy_id=policy["policy_id"]),
+                event("POLICY_MONITOR", "UTXO_DETECTED", "Confirmed output matched registered policy", txid=transaction["txid"]),
+                event(
+                    "COBOL_DESCRIPTOR",
+                    status,
+                    "GnuCOBOL watch-only descriptor reconciliation completed",
+                    return_code=scenario_control["return_code"],
+                    output=scenario_control["message"],
+                ),
+            ]
+        )
+        if not expected_pass:
+            write_jsonl(paths.events, events)
+            raise RuntimeError(f"descriptor-policy scenario expected COBOL RC=0, got {scenario_control['return_code']}")
+        scenario_control = {**scenario_control, "status": status}
 
     transaction_payload = {
         **transaction,
@@ -553,6 +686,7 @@ def build_lab(
         "final": transaction["lifecycle"][-1],
         "scenario": SCENARIOS[scenario_id],
         "scenario_control": scenario_control,
+        "descriptor_policy": transaction.get("descriptor_policy"),
     }
     paths.transaction.write_text(json.dumps(transaction_payload, indent=2), encoding="utf-8")
     final = transaction["lifecycle"][-1]
@@ -576,6 +710,15 @@ def build_lab(
                 f"- Lifecycle COBOL RC: {lifecycle_result['return_code']}",
                 f"- Scenario: {SCENARIOS[scenario_id]['title']} (`{scenario_id}`)",
                 f"- Scenario control result: {scenario_control['status']} / RC {scenario_control['return_code']}",
+                *(
+                    [
+                        f"- Descriptor policy: `{transaction['descriptor_policy']['policy_id']}`",
+                        f"- Descriptor hash: `{transaction['descriptor_policy']['policy_hash']}`",
+                        "- Custody boundary: watch-only; IBTCM holds no policy private keys",
+                    ]
+                    if transaction.get("descriptor_policy")
+                    else []
+                ),
                 "- MQ delivery: simulated contract only",
                 "",
             ]
@@ -656,6 +799,9 @@ class LabJobController:
             paths.policy_report,
             paths.negative_lifecycle,
             paths.negative_report,
+            paths.descriptor_policy,
+            paths.descriptor_policy_record,
+            paths.descriptor_policy_report,
         )
         self._clean_outputs()
         self._lock = threading.Lock()
@@ -734,7 +880,15 @@ class LabJobController:
             self.emit("BITCOIN_CORE", "RUNNING", "Preparing treasury and beneficiary wallets")
             treasury, beneficiary = self.regtest.ensure_wallets_and_funds()
             self.check_deadline()
-            transaction = self.regtest.execute_transaction(treasury, beneficiary, self.progress)
+            if self._scenario_id == "descriptor-policy-monitor":
+                policy = self.regtest.build_watch_policy(treasury, beneficiary)
+                self.emit("POLICY_MONITOR", "REGISTERED", "Bitcoin Core validated a watch-only Miniscript descriptor")
+                transaction = self.regtest.execute_transaction(
+                    treasury, beneficiary, self.progress, destination=policy["destination"]
+                )
+                transaction["descriptor_policy"] = policy
+            else:
+                transaction = self.regtest.execute_transaction(treasury, beneficiary, self.progress)
             self.check_deadline()
             tip = self.regtest.rpc.call("getblockcount")
             state = build_lab(

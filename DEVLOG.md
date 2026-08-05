@@ -1,5 +1,26 @@
 # Development log
 
+## 2026-08-05 — 3270 interaction model and watch-only Miniscript policy
+
+### Changed
+
+- Expanded the browser panel model with a command field, keyboard and clickable AID/PF keys, primary-menu routing, SDSF `ST`, job-data-set drill-down and JCL/COBOL/MQ/policy/report panels.
+- Added the fixed `descriptor-policy-monitor` scenario. Bitcoin Core validates a solvable `wsh()` Miniscript descriptor, derives its regtest address and receives the monitored output.
+- Added policy hash/descriptor evidence, `IBTCM.POLICY.REGISTERED` and `IBTCM.UTXO.DETECTED` MQ-contract events, bounded artifacts and the `IBTCMDPL` GnuCOBOL watch-only reconciliation program.
+
+### Decision
+
+The panel model maps familiar 3270 interactions but remains explicitly non-TN3270 and non-z/OS. The policy scenario is observation-only: IBTCM records a descriptor and UTXO but owns no descriptor private keys and does not spend from the policy. This connects the BitVault idea without turning the monitor into a custody product.
+
+### Verification
+
+- Bitcoin Core accepted the exact descriptor as solvable and free of private keys before implementation.
+- Passed 42 automated Python/API/GnuCOBOL/frontend-contract tests plus JavaScript/Python syntax and deployment checks.
+- Ran the new scenario locally: tx `ce11255126256ff718bda3aec2cd51e4ee41602851077246431b3351da4d68a1` funded the derived descriptor address and completed all five lifecycle states at tip 103.
+- Verified policy `TREASURY-RECOVERY-01` as watch-only, solvable and free of private keys; `IBTCMDPL` returned `RC=0` with `WATCH=Y PRIVATE=N`.
+- Verified 15 bounded artifacts plus `IBTCM.POLICY.REGISTERED` and `IBTCM.UTXO.DETECTED` MQ-contract records.
+- Hosted verification is recorded after deployment.
+
 ## 2026-08-04 — Bounded public Fly runner activated
 
 ### Changed

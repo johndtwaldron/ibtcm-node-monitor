@@ -19,7 +19,7 @@ The panel model maps familiar 3270 interactions but remains explicitly non-TN327
 - Ran the new scenario locally: tx `ce11255126256ff718bda3aec2cd51e4ee41602851077246431b3351da4d68a1` funded the derived descriptor address and completed all five lifecycle states at tip 103.
 - Verified policy `TREASURY-RECOVERY-01` as watch-only, solvable and free of private keys; `IBTCMDPL` returned `RC=0` with `WATCH=Y PRIVATE=N`.
 - Verified 15 bounded artifacts plus `IBTCM.POLICY.REGISTERED` and `IBTCM.UTXO.DETECTED` MQ-contract records.
-- Hosted verification is recorded after deployment.
+- Hosted verification passed on Fly.io from the exact GitHub Pages origin. Job status was `COMPLETE` with 19 events at regtest tip 105. Transaction `a7772341d70e672710194eaf8691551200fc5b18d9449e654e544d63eb157e4d` moved through `CREATED -> BROADCAST -> MEMPOOL -> MINED -> CONFIRMED`. Policy `TREASURY-RECOVERY-01` was reported as watch-only and solvable with no private keys; the descriptor COBOL control returned RC=0. All 15 artifacts were available, including the descriptor policy, fixed-width COBOL input, COBOL report, and both policy MQ-contract records.
 
 ## 2026-08-04 — Bounded public Fly runner activated
 

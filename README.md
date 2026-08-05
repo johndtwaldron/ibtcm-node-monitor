@@ -105,6 +105,8 @@ make container-build  # requires a Docker-compatible runtime
 
 The first hosted verification ran the standard treasury scenario end to end: a real regtest transaction progressed through `CREATED -> BROADCAST -> MEMPOOL -> MINED -> CONFIRMED`, both deterministic and GnuCOBOL lifecycle controls passed with `RC=0`, and the runner produced 12 bounded evidence/report artifacts. No real bitcoin or mainframe was involved.
 
+The hosted `descriptor-policy-monitor` scenario has also been verified end to end from the GitHub Pages origin. Bitcoin Core checked a real watch-only descriptor; its funded transaction completed all five lifecycle states; fixed-width evidence passed the descriptor COBOL control with `RC=0`; and the runner produced policy-registration and UTXO-detection records using the MQ-compatible contract. No signing keys are placed in the monitoring policy or exposed to the browser.
+
 Public showcase: <https://johndtwaldron.github.io/ibtcm-node-monitor/>
 
 REST endpoints:
